@@ -1534,11 +1534,12 @@ func diffLanguageLabel(file string) string {
 	}
 }
 
-// toolOutputDiffContent renders a diff inside a rounded-border code card
+// toolOutputDiffContent renders a diff inside a flush rounded-border code card
 // ("╭─ diff ─ file ──── Lang · Unified Diff ─╮ ... ╰───╯") matching preview-main.svg.
 func toolOutputDiffContent(sty *styles.Styles, file, oldContent, newContent string, width int, expanded bool) string {
-	// Reserve 4 cells for the rounded card frame ("│ " + " │").
-	innerWidth := max(12, width-4)
+	// Reserve 2 cells for the flush rounded frame ("│" left + "│" right) so the
+	// dark diff background meets the border cleanly without vertical gap strips.
+	innerWidth := max(12, width-2)
 
 	formatter := common.DiffFormatter(sty).
 		Before(file, oldContent).
@@ -1593,7 +1594,7 @@ func toolOutputDiffContent(sty *styles.Styles, file, oldContent, newContent stri
 		if w := lipgloss.Width(ln); w < innerWidth {
 			ln += strings.Repeat(" ", innerWidth-w)
 		}
-		framed = append(framed, borderStyle.Render("│")+" "+ln+" "+borderStyle.Render("│"))
+		framed = append(framed, borderStyle.Render("│")+ln+borderStyle.Render("│"))
 	}
 	framed = append(framed, borderStyle.Render("╰"+strings.Repeat("─", width-2)+"╯"))
 	return strings.Join(framed, "\n")

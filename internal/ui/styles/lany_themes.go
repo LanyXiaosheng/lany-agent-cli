@@ -114,9 +114,34 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Tool.NameNormal = s.Tool.NameNormal.Foreground(lipgloss.Color("#38BDF8")).Bold(true)
 	s.Tool.ParamMain = s.Tool.ParamMain.Foreground(lipgloss.Color("#CBD5E1"))
 	s.Tool.Description = s.Tool.Description.Foreground(lipgloss.Color("#E6EDF3"))
-	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#334155"))
+	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#2D3B4E"))
 	s.Messages.UserBlurred = s.Messages.UserBlurred.Foreground(lipgloss.Color("#38BDF8"))
 	s.Messages.UserFocused = s.Messages.UserFocused.Foreground(lipgloss.Color("#C084FC"))
+
+	// Harmonious editorial Markdown typography for the main content area:
+	// crisp soft-snow body prose, bright white bold emphasis, and aurora sky-cyan
+	// inline code pills instead of jarring red-pink error-like highlights.
+	s.Markdown.Document.Color = hex(lipgloss.Color("#DCE6F2"))
+	s.Markdown.Strong.Color = hex(lipgloss.Color("#F8FAFC"))
+	s.Markdown.Emph.Color = hex(lipgloss.Color("#CBD5E1"))
+	s.Markdown.Heading.Color = hex(lipgloss.Color("#7DD3FC"))
+	s.Markdown.H1.Color = hex(lipgloss.Color("#7DD3FC"))
+	s.Markdown.H1.BackgroundColor = hex(lipgloss.Color("#162336"))
+	s.Markdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
+	s.Markdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
+	s.Markdown.BlockQuote.Color = hex(lipgloss.Color("#94A3B8"))
+	s.Markdown.HorizontalRule.Color = hex(lipgloss.Color("#2A3648"))
+	s.Markdown.HorizontalRule.Format = "\n────────────────────────\n"
+	s.PlanMarkdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
+	s.PlanMarkdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
+
+	// Crisp, legible bottom status bar help shortcuts matching preview-main.svg.
+	s.Help.ShortKey = lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1"))
+	s.Help.ShortDesc = lipgloss.NewStyle().Foreground(lipgloss.Color("#7D90A6"))
+	s.Help.ShortSeparator = lipgloss.NewStyle().Foreground(lipgloss.Color("#334155"))
+	s.Help.FullKey = lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1"))
+	s.Help.FullDesc = lipgloss.NewStyle().Foreground(lipgloss.Color("#7D90A6"))
+	s.Help.FullSeparator = lipgloss.NewStyle().Foreground(lipgloss.Color("#334155"))
 
 	// Crisp code highlighting tuned for deep obsidian backgrounds.
 	if chroma := s.Markdown.CodeBlock.Chroma; chroma != nil {

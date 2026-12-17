@@ -6313,17 +6313,20 @@ func (m *UI) randomizePlaceholders() {
 	m.readyPlaceholder = readyPlaceholders[rand.Intn(len(readyPlaceholders))]
 }
 
-// renderEditorView renders the editor inside a rounded-border cockpit card
-// with embedded @file / /cmd / !bash shortcut pills matching preview-main.svg.
+// renderEditorView renders the editor inside a calm rounded-border cockpit card
+// with interior @file / /cmd / !bash shortcut chips and an uninterrupted bottom
+// border so it never collides with the status bar mode badge below.
 func (m *UI) renderEditorView(width int) string {
 	t := m.com.Styles
 	if width < 10 {
 		return strings.Join([]string{"", m.textarea.View(), ""}, "\n")
 	}
 
-	borderColor := t.Logo.FieldColor
+	// Use a refined aurora-steel border when focused and quiet slate when blurred
+	// so the editor frames input cleanly without visually overpowering chat content.
+	borderColor := t.Section.Line.GetForeground()
 	if m.focus == uiFocusEditor {
-		borderColor = t.Logo.TitleColorB
+		borderColor = t.Logo.FieldColor
 	}
 	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
 
@@ -6334,6 +6337,36 @@ func (m *UI) renderEditorView(width int) string {
 
 	innerW := max(1, width-4)
 	taLines := strings.Split(m.textarea.View(), "\n")
+
+	// When the last interior row is genuinely blank (no multi-line or soft-wrapped
+	// text occupying it), tuck the sleek shortcut chips neatly inside the card
+	// so they never collide with the status bar and yield instantly when typing fills it.
+	lastLineBlank := len(taLines) >= 2 && strings.TrimSpace(ansi.Strip(taLines[len(taLines)-1])) == ""
+	showInteriorHints := m.textarea.LineCount() <= 1 && lastLineBlank && innerW >= 24
+	if showInteriorHints {
+		pillBg := t.Tool.ContentLine.GetBackground()
+		pillStyle := func(fg lipgloss.Style) lipgloss.Style {
+			st := lipgloss.NewStyle().Foreground(fg.GetForeground()).Padding(0, 1)
+			if _, isNo := pillBg.(lipgloss.NoColor); pillBg != nil && !isNo {
+				st = st.Background(pillBg)
+			}
+			return st
+		}
+		leftPills := "  " +
+			pillStyle(t.Tool.NameNormal).Render("@file") + " " +
+			pillStyle(t.ModelInfo.Name).Render("/cmd") + " " +
+			pillStyle(t.Tool.IconSuccess).Render("!bash")
+		rightHint := lipgloss.NewStyle().Foreground(t.Resource.AdditionalText.GetForeground()).Render("enter 发送 · ^J 换行")
+
+		leftW := lipgloss.Width(leftPills)
+		rightW := lipgloss.Width(rightHint)
+		if leftW+rightW+2 <= innerW {
+			taLines[len(taLines)-1] = leftPills + strings.Repeat(" ", innerW-leftW-rightW) + rightHint
+		} else {
+			taLines[len(taLines)-1] = ansi.Truncate(leftPills, innerW, "")
+		}
+	}
+
 	framedBody := make([]string, len(taLines))
 	for i, ln := range taLines {
 		ln = ansi.Truncate(ln, innerW, "")
@@ -6343,29 +6376,7 @@ func (m *UI) renderEditorView(width int) string {
 		framedBody[i] = borderStyle.Render("│") + " " + ln + " " + borderStyle.Render("│")
 	}
 
-	// Build bottom border with embedded shortcut pills ("@file  /cmd  !bash").
-	pillBg := t.Tool.ContentLine.GetBackground()
-	pillStyle := func(fg lipgloss.Style) lipgloss.Style {
-		st := lipgloss.NewStyle().Foreground(fg.GetForeground()).Padding(0, 1)
-		if _, isNo := pillBg.(lipgloss.NoColor); pillBg != nil && !isNo {
-			st = st.Background(pillBg)
-		}
-		return st
-	}
-	pills := pillStyle(t.Tool.NameNormal).Render("@file") +
-		borderStyle.Render("─") +
-		pillStyle(t.ModelInfo.Name).Render("/cmd") +
-		borderStyle.Render("─") +
-		pillStyle(t.Tool.IconSuccess).Render("!bash")
-	pillsW := lipgloss.Width(pills)
-
-	var bottomRow string
-	if width >= pillsW+8 {
-		rem := width - 4 - pillsW
-		bottomRow = borderStyle.Render("╰─") + pills + borderStyle.Render(strings.Repeat("─", rem)+"─╯")
-	} else {
-		bottomRow = borderStyle.Render("╰" + strings.Repeat("─", width-2) + "╯")
-	}
+	bottomRow := borderStyle.Render("╰" + strings.Repeat("─", width-2) + "╯")
 
 	rows := make([]string, 0, len(framedBody)+2)
 	rows = append(rows, topRow)
