@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-label="lany-agent-cli Main TUI Interface">
+  <defs>
+    <linearGradient id="auroraGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="frameGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#2A3548" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Window Frame -->
+  <rect x="2" y="2" width="1196" height="676" rx="16" fill="#0D1117" stroke="url(#frameGrad)" stroke-width="1.5"/>
+  <!-- Title Bar -->
+  <rect x="2" y="2" width="1196" height="38" rx="16" fill="#141A23"/>
+  <rect x="2" y="22" width="1196" height="18" fill="#141A23"/>
+  <line x1="2" y1="40" x2="1198" y2="40" stroke="#242E3F" stroke-width="1"/>
+  <circle cx="26" cy="21" r="6" fill="#FB7185"/>
+  <circle cx="46" cy="21" r="6" fill="#FBBF24"/>
+  <circle cx="66" cy="21" r="6" fill="#34D399"/>
+  <text x="600" y="26" text-anchor="middle" fill="#6E7F94" font-family="'SF Mono','JetBrains Mono',Menlo,monospace" font-size="12.5">lany-agent-cli ~/projects/lany-agent-cli — 120×34</text>
+
+  <!-- Vertical split between main chat & right sidebar -->
+  <line x1="876" y1="40" x2="876" y2="636" stroke="#242E3F" stroke-width="1"/>
+
+  <!-- ================= LEFT MAIN PANE ================= -->
+  <!-- User prompt message -->
+  <rect x="24" y="60" width="828" height="44" rx="8" fill="#141A23"/>
+  <rect x="24" y="60" width="4" height="44" rx="2" fill="#38BDF8"/>
+  <text x="42" y="87" fill="#E6EDF3" font-family="'PingFang SC','SF Mono',system-ui,sans-serif" font-size="14.5">帮我给本地回环代理加上绕过系统代理的 Transport，兼容 Magpie 和 CC-Switch</text>
+
+  <!-- Thinking subtle block -->
+  <text x="28" y="130" fill="#6E7F94" font-family="'PingFang SC','SF Mono',system-ui,sans-serif" font-size="12.5" font-style="italic">✦ 深度思考 · 2.1s  — 检查 internal/httpx 与 internal/discover 代理配置，添加 loopback 直连过滤…</text>
+
+  <!-- Collapsed Tool Call Cards -->
+  <g font-family="'SF Mono','PingFang SC',Menlo,monospace" font-size="13">
+    <rect x="24" y="146" width="828" height="30" rx="6" fill="#141A23" stroke="#1C2432" stroke-width="1"/>
+    <text x="38" y="166" fill="#34D399">✓</text>
+    <text x="58" y="166" fill="#38BDF8" font-weight="600">View</text>
+    <text x="104" y="166" fill="#9FB0C3">internal/httpx/httpx.go</text>
+    <text x="836" y="166" text-anchor="end" fill="#4B5A6E">23 lines · 4ms</text>
+
+    <rect x="24" y="182" width="828" height="30" rx="6" fill="#141A23" stroke="#1C2432" stroke-width="1"/>
+    <text x="38" y="202" fill="#34D399">✓</text>
+    <text x="58" y="202" fill="#C084FC" font-weight="600">Edit</text>
+    <text x="104" y="202" fill="#9FB0C3">internal/httpx/httpx.go</text>
+    <text x="836" y="202" text-anchor="end" fill="#34D399">+28  <tspan fill="#FB7185">-2</tspan></text>
+  </g>
+
+  <!-- Syntax-highlighted Inline Diff Card -->
+  <rect x="24" y="220" width="828" height="176" rx="8" fill="#11161F" stroke="#242E3F" stroke-width="1"/>
+  <rect x="24" y="220" width="828" height="28" rx="8" fill="#18202C"/>
+  <rect x="24" y="236" width="828" height="12" fill="#18202C"/>
+  <text x="38" y="239" fill="#9FB0C3" font-family="'SF Mono',Menlo,monospace" font-size="12">diff — internal/httpx/httpx.go</text>
+  <text x="836" y="239" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',Menlo,monospace" font-size="11.5">Go · Unified Diff</text>
+
+  <!-- Diff lines -->
+  <g font-family="'SF Mono','JetBrains Mono',Menlo,monospace" font-size="12.5">
+    <!-- context -->
+    <text x="38" y="268" fill="#4B5A6E"> 12</text>
+    <text x="76" y="268" fill="#9FB0C3">  func ProxyBypassLoopback(req *http.Request) (*url.URL, error) {</text>
+
+    <!-- removed line -->
+    <rect x="25" y="276" width="826" height="22" fill="#3B1D26" opacity="0.72"/>
+    <rect x="25" y="276" width="44" height="22" fill="#4C222D" opacity="0.85"/>
+    <text x="38" y="291" fill="#F87171"> 13</text>
+    <text x="76" y="291" fill="#F87171">-     return http.ProxyFromEnvironment(req)</text>
+
+    <!-- added lines -->
+    <rect x="25" y="298" width="826" height="22" fill="#152E24" opacity="0.78"/>
+    <rect x="25" y="298" width="44" height="22" fill="#1B3C2E" opacity="0.9"/>
+    <text x="38" y="313" fill="#4ADE80"> 13</text>
+    <text x="76" y="313" fill="#4ADE80">+     <tspan fill="#C084FC">if</tspan> req != <tspan fill="#FB923C">nil</tspan> &amp;&amp; <tspan fill="#7AA2F7">IsLoopbackHost</tspan>(req.URL.Hostname()) {</text>
+
+    <rect x="25" y="320" width="826" height="22" fill="#152E24" opacity="0.78"/>
+    <rect x="25" y="320" width="44" height="22" fill="#1B3C2E" opacity="0.9"/>
+    <text x="38" y="335" fill="#4ADE80"> 14</text>
+    <text x="76" y="335" fill="#4ADE80">+         <tspan fill="#C084FC">return</tspan> <tspan fill="#FB923C">nil</tspan>, <tspan fill="#FB923C">nil</tspan>  <tspan fill="#64748B">// 本机 Magpie / CC-Switch 强制直连</tspan></text>
+
+    <rect x="25" y="342" width="826" height="22" fill="#152E24" opacity="0.78"/>
+    <rect x="25" y="342" width="44" height="22" fill="#1B3C2E" opacity="0.9"/>
+    <text x="38" y="357" fill="#4ADE80"> 15</text>
+    <text x="76" y="357" fill="#4ADE80">+     }</text>
+
+    <text x="38" y="381" fill="#4B5A6E"> 16</text>
+    <text x="76" y="381" fill="#9FB0C3">      <tspan fill="#C084FC">return</tspan> http.<tspan fill="#7AA2F7">ProxyFromEnvironment</tspan>(req)</text>
+  </g>
+
+  <!-- Test Tool Card -->
+  <rect x="24" y="406" width="828" height="30" rx="6" fill="#141A23" stroke="#1C2432" stroke-width="1"/>
+  <text x="38" y="426" fill="#34D399" font-family="'SF Mono',monospace" font-size="13">✓</text>
+  <text x="58" y="426" fill="#38BDF8" font-family="'SF Mono',monospace" font-size="13" font-weight="600">Bash</text>
+  <text x="104" y="426" fill="#9FB0C3" font-family="'SF Mono',monospace" font-size="13">go test ./internal/httpx/... ./internal/discover/...</text>
+  <text x="836" y="426" text-anchor="end" fill="#34D399" font-family="'SF Mono',monospace" font-size="12.5">PASS · 0.43s</text>
+
+  <!-- Assistant Summary Text -->
+  <text x="28" y="464" fill="#E6EDF3" font-family="'PingFang SC',system-ui,sans-serif" font-size="14">已完成改造并验证通过：</text>
+  <text x="28" y="489" fill="#9FB0C3" font-family="'PingFang SC',system-ui,sans-serif" font-size="13.5">• 本机 <tspan fill="#7DD3FC" font-family="'SF Mono',monospace">127.0.0.1:3425</tspan>（Magpie）与 <tspan fill="#7DD3FC" font-family="'SF Mono',monospace">127.0.0.1:15721</tspan>（CC-Switch）自动绕过系统代理直连；</text>
+  <text x="28" y="512" fill="#9FB0C3" font-family="'PingFang SC',system-ui,sans-serif" font-size="13.5">• 模型探测自动补全上下文窗口、视觉与深度思考能力，所有单元测试均已通过。</text>
+
+  <!-- Editor Input Box -->
+  <rect x="24" y="556" width="828" height="62" rx="10" fill="#141A23" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1.2"/>
+  <text x="42" y="584" fill="#34D399" font-family="'SF Mono',monospace" font-size="15" font-weight="700">&gt;</text>
+  <text x="64" y="584" fill="#6E7F94" font-family="'PingFang SC',system-ui,sans-serif" font-size="14">Lany 已就绪，输入你的指令…（输入 / 查看命令，@ 引用文件）</text>
+  <rect x="64" y="596" width="66" height="14" rx="3" fill="#1C2432"/>
+  <text x="72" y="607" fill="#7DD3FC" font-family="'SF Mono',monospace" font-size="10.5">@file</text>
+  <rect x="138" y="596" width="62" height="14" rx="3" fill="#1C2432"/>
+  <text x="146" y="607" fill="#C084FC" font-family="'SF Mono',monospace" font-size="10.5">/cmd</text>
+  <rect x="208" y="596" width="66" height="14" rx="3" fill="#1C2432"/>
+  <text x="216" y="607" fill="#34D399" font-family="'SF Mono',monospace" font-size="10.5">!bash</text>
+
+  <!-- ================= RIGHT SIDEBAR ================= -->
+  <!-- Compact Logo -->
+  <g transform="translate(898, 56)">
+    <text x="0" y="16" fill="url(#auroraGrad)" font-family="'SF Mono',Menlo,monospace" font-size="15" font-weight="800">██  ▄▀▄  █▄ █  ▀▄▀</text>
+    <text x="0" y="34" fill="url(#auroraGrad)" font-family="'SF Mono',Menlo,monospace" font-size="15" font-weight="800">██▄ █▀█  █ ▀█   █ </text>
+    <text x="0" y="56" fill="#38BDF8" font-family="'SF Pro Display',system-ui,sans-serif" font-size="13" font-weight="700">Lany.Xs <tspan fill="#4B5A6E">·</tspan> <tspan fill="#7DD3FC" font-weight="400">v1.0.0</tspan></text>
+    <line x1="0" y1="68" x2="278" y2="68" stroke="#242E3F" stroke-width="1"/>
+  </g>
+
+  <!-- Session & Git Info -->
+  <g transform="translate(898, 144)" font-family="'PingFang SC','SF Mono',system-ui,sans-serif">
+    <text x="0" y="0" fill="#E6EDF3" font-size="13.5" font-weight="600">兼容 Magpie / CC-Switch 本地代理</text>
+    <text x="0" y="24" fill="#34D399" font-size="12">⎇ master</text>
+    <text x="0" y="42" fill="#6E7F94" font-size="12">~/02-Skills与智能体/lany-agent-cli</text>
+
+    <!-- Model Card -->
+    <text x="0" y="76" fill="#C084FC" font-size="13.5" font-weight="600">◇ Claude Sonnet 4.6</text>
+    <text x="16" y="96" fill="#9FB0C3" font-size="12">via Magpie (本地代理)</text>
+    <text x="16" y="114" fill="#7DD3FC" font-size="12">深度思考 · 开</text>
+    <text x="16" y="134" fill="#E6EDF3" font-size="12">24% <tspan fill="#6E7F94">(48.2K)</tspan> <tspan fill="#34D399">$0.08</tspan></text>
+    <!-- Context bar -->
+    <rect x="16" y="144" width="246" height="5" rx="2.5" fill="#1C2432"/>
+    <rect x="16" y="144" width="62" height="5" rx="2.5" fill="url(#auroraGrad)"/>
+
+    <!-- Modified Files Section -->
+    <text x="0" y="182" fill="#9FB0C3" font-size="12" font-weight="600">Modified Files</text>
+    <line x1="94" y1="178" x2="278" y2="178" stroke="#242E3F" stroke-width="1"/>
+    <text x="0" y="204" fill="#E6EDF3" font-size="12">internal/httpx/httpx.go</text>
+    <text x="278" y="204" text-anchor="end" fill="#34D399" font-size="11.5">+28 <tspan fill="#FB7185">-2</tspan></text>
+    <text x="0" y="224" fill="#E6EDF3" font-size="12">internal/discover/proxy_gateway.go</text>
+    <text x="278" y="224" text-anchor="end" fill="#34D399" font-size="11.5">+216</text>
+
+    <!-- LSP Section -->
+    <text x="0" y="262" fill="#9FB0C3" font-size="12" font-weight="600">LSP</text>
+    <line x1="30" y1="258" x2="278" y2="258" stroke="#242E3F" stroke-width="1"/>
+    <circle cx="6" cy="280" r="4" fill="#34D399"/>
+    <text x="18" y="284" fill="#E6EDF3" font-size="12">gopls</text>
+    <text x="278" y="284" text-anchor="end" fill="#6E7F94" font-size="11.5">0 errors</text>
+
+    <!-- MCP Section -->
+    <text x="0" y="320" fill="#9FB0C3" font-size="12" font-weight="600">MCP</text>
+    <line x1="36" y1="316" x2="278" y2="316" stroke="#242E3F" stroke-width="1"/>
+    <circle cx="6" cy="338" r="4" fill="#34D399"/>
+    <text x="18" y="342" fill="#E6EDF3" font-size="12">context7</text>
+    <text x="278" y="342" text-anchor="end" fill="#6E7F94" font-size="11.5">4 tools</text>
+    <circle cx="6" cy="358" r="4" fill="#34D399"/>
+    <text x="18" y="362" fill="#E6EDF3" font-size="12">github</text>
+    <text x="278" y="362" text-anchor="end" fill="#6E7F94" font-size="11.5">18 tools</text>
+
+    <!-- Skills Section -->
+    <text x="0" y="398" fill="#9FB0C3" font-size="12" font-weight="600">Skills</text>
+    <line x1="42" y1="394" x2="278" y2="394" stroke="#242E3F" stroke-width="1"/>
+    <circle cx="6" cy="416" r="4" fill="#34D399"/>
+    <text x="18" y="420" fill="#E6EDF3" font-size="12">code-review</text>
+    <circle cx="6" cy="436" r="4" fill="#34D399"/>
+    <text x="18" y="440" fill="#E6EDF3" font-size="12">lany-ui-studio</text>
+  </g>
+
+  <!-- ================= BOTTOM STATUS BAR ================= -->
+  <line x1="2" y1="636" x2="1198" y2="636" stroke="#242E3F" stroke-width="1"/>
+  <rect x="18" y="646" width="54" height="22" rx="4" fill="#34D399"/>
+  <text x="45" y="661" text-anchor="middle" fill="#0B1018" font-family="'PingFang SC',system-ui,sans-serif" font-size="12" font-weight="700">▼ 标准</text>
+
+  <g font-family="'SF Mono','PingFang SC',monospace" font-size="12">
+    <text x="88" y="661" fill="#E6EDF3">ctrl+p <tspan fill="#6E7F94">命令</tspan></text>
+    <text x="190" y="661" fill="#E6EDF3">ctrl+l <tspan fill="#6E7F94">模型</tspan></text>
+    <text x="292" y="661" fill="#E6EDF3">ctrl+s <tspan fill="#6E7F94">会话</tspan></text>
+    <text x="394" y="661" fill="#E6EDF3">shift+tab <tspan fill="#6E7F94">切换模式</tspan></text>
+    <text x="536" y="661" fill="#E6EDF3">ctrl+b <tspan fill="#6E7F94">侧边栏</tspan></text>
+    <text x="652" y="661" fill="#E6EDF3">ctrl+g <tspan fill="#6E7F94">更多</tspan></text>
+    <text x="1178" y="661" text-anchor="end" fill="#4B5A6E">lany-aurora · 127.0.0.1:3425</text>
+  </g>
+</svg>

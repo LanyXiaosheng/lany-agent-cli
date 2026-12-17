@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="lany-agent-cli Hero Banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F17"/>
+      <stop offset="55%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#131926"/>
+    </linearGradient>
+    <radialGradient id="glowLeft" cx="18%" cy="35%" r="48%">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="82%" cy="68%" r="46%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#C084FC" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#2A3548" stop-opacity="0.8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded terminal card -->
+  <rect x="2" y="2" width="1196" height="356" rx="18" fill="url(#bg)" stroke="url(#borderGrad)" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1196" height="356" rx="18" fill="url(#glowLeft)"/>
+  <rect x="2" y="2" width="1196" height="356" rx="18" fill="url(#glowRight)"/>
+
+  <!-- Subtle dot grid pattern -->
+  <g fill="#475569" opacity="0.18">
+    <circle cx="940" cy="70" r="1.5"/><circle cx="970" cy="70" r="1.5"/><circle cx="1000" cy="70" r="1.5"/><circle cx="1030" cy="70" r="1.5"/><circle cx="1060" cy="70" r="1.5"/><circle cx="1090" cy="70" r="1.5"/><circle cx="1120" cy="70" r="1.5"/>
+    <circle cx="940" cy="100" r="1.5"/><circle cx="970" cy="100" r="1.5"/><circle cx="1000" cy="100" r="1.5"/><circle cx="1030" cy="100" r="1.5"/><circle cx="1060" cy="100" r="1.5"/><circle cx="1090" cy="100" r="1.5"/><circle cx="1120" cy="100" r="1.5"/>
+    <circle cx="940" cy="130" r="1.5"/><circle cx="970" cy="130" r="1.5"/><circle cx="1000" cy="130" r="1.5"/><circle cx="1030" cy="130" r="1.5"/><circle cx="1060" cy="130" r="1.5"/><circle cx="1090" cy="130" r="1.5"/><circle cx="1120" cy="130" r="1.5"/>
+    <circle cx="940" cy="160" r="1.5"/><circle cx="970" cy="160" r="1.5"/><circle cx="1000" cy="160" r="1.5"/><circle cx="1030" cy="160" r="1.5"/><circle cx="1060" cy="160" r="1.5"/><circle cx="1090" cy="160" r="1.5"/><circle cx="1120" cy="160" r="1.5"/>
+  </g>
+
+  <!-- macOS window bar -->
+  <rect x="2" y="2" width="1196" height="40" rx="18" fill="#141A23" opacity="0.88"/>
+  <rect x="2" y="24" width="1196" height="18" fill="#141A23" opacity="0.88"/>
+  <line x1="2" y1="42" x2="1198" y2="42" stroke="#242E3F" stroke-width="1"/>
+  <circle cx="28" cy="22" r="6" fill="#FB7185"/>
+  <circle cx="48" cy="22" r="6" fill="#FBBF24"/>
+  <circle cx="68" cy="22" r="6" fill="#34D399"/>
+  <text x="600" y="27" text-anchor="middle" fill="#6E7F94" font-family="'SF Mono','JetBrains Mono',Menlo,Consolas,monospace" font-size="13">lany-agent-cli — ~/workspace — Go + Bubble Tea v2</text>
+
+  <!-- Left geometric LANY mark -->
+  <g transform="translate(64, 96)">
+    <!-- L -->
+    <rect x="0" y="0" width="20" height="72" rx="4" fill="url(#aurora)"/>
+    <rect x="0" y="54" width="54" height="18" rx="4" fill="url(#aurora)"/>
+    <!-- A -->
+    <rect x="74" y="0" width="56" height="18" rx="4" fill="url(#aurora)"/>
+    <rect x="74" y="0" width="18" height="72" rx="4" fill="url(#aurora)"/>
+    <rect x="112" y="0" width="18" height="72" rx="4" fill="url(#aurora)"/>
+    <rect x="74" y="32" width="56" height="15" rx="3" fill="url(#aurora)"/>
+    <!-- N -->
+    <rect x="150" y="0" width="18" height="72" rx="4" fill="url(#aurora)"/>
+    <polygon points="164,0 182,0 198,72 180,72" fill="url(#aurora)"/>
+    <rect x="192" y="0" width="18" height="72" rx="4" fill="url(#aurora)"/>
+    <!-- Y -->
+    <polygon points="230,0 250,0 264,34 246,34" fill="url(#aurora)"/>
+    <polygon points="282,0 262,0 248,34 266,34" fill="url(#aurora)"/>
+    <rect x="247" y="28" width="18" height="44" rx="4" fill="url(#aurora)"/>
+  </g>
+
+  <!-- Vertical divider -->
+  <line x1="388" y1="92" x2="388" y2="176" stroke="#2A3548" stroke-width="2"/>
+
+  <!-- Brand Typography -->
+  <text x="418" y="128" fill="url(#aurora)" font-family="'SF Pro Display','PingFang SC','Inter',system-ui,sans-serif" font-size="38" font-weight="800" letter-spacing="1.5">Lany.Xs</text>
+  <text x="582" y="128" fill="#4B5A6E" font-family="'SF Mono',Menlo,monospace" font-size="26">·</text>
+  <text x="610" y="128" fill="#E6EDF3" font-family="'SF Pro Display','Inter',system-ui,sans-serif" font-size="30" font-weight="600">LanyXiaosheng</text>
+
+  <text x="418" y="164" fill="#9FB0C3" font-family="'PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="18">极速、高颜值、原生中文的终端优先 AI 编程智能体</text>
+
+  <!-- Version pill -->
+  <rect x="874" y="102" width="84" height="28" rx="14" fill="#1C2432" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="916" y="121" text-anchor="middle" fill="#7DD3FC" font-family="'SF Mono',Menlo,monospace" font-size="13" font-weight="600">v1.0.0</text>
+
+  <!-- Horizontal aurora rule -->
+  <line x1="64" y1="204" x2="1136" y2="204" stroke="url(#lineGrad)" stroke-width="1.5"/>
+
+  <!-- Feature Pills Row -->
+  <g font-family="'PingFang SC','SF Mono',system-ui,sans-serif" font-size="13.5" font-weight="500">
+    <!-- Pill 1 -->
+    <rect x="64" y="230" width="186" height="36" rx="10" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <circle cx="84" cy="248" r="4.5" fill="#38BDF8"/>
+    <text x="98" y="253" fill="#E6EDF3">Go 单二进制 · 毫秒秒开</text>
+
+    <!-- Pill 2 -->
+    <rect x="266" y="230" width="212" height="36" rx="10" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <circle cx="286" cy="248" r="4.5" fill="#C084FC"/>
+    <text x="300" y="253" fill="#E6EDF3">三套专属高颜值主题 + 调色</text>
+
+    <!-- Pill 3 -->
+    <rect x="494" y="230" width="218" height="36" rx="10" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <circle cx="514" cy="248" r="4.5" fill="#34D399"/>
+    <text x="528" y="253" fill="#E6EDF3">Magpie / CC-Switch 零配置</text>
+
+    <!-- Pill 4 -->
+    <rect x="728" y="230" width="194" height="36" rx="10" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <circle cx="748" cy="248" r="4.5" fill="#FBBF24"/>
+    <text x="762" y="253" fill="#E6EDF3">Skills · MCP · LSP 全集成</text>
+
+    <!-- Pill 5 -->
+    <rect x="938" y="230" width="198" height="36" rx="10" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <circle cx="958" cy="248" r="4.5" fill="#F472B6"/>
+    <text x="972" y="253" fill="#E6EDF3">全中文交互 · 独立配置空间</text>
+  </g>
+
+  <!-- Bottom quick command bar -->
+  <rect x="64" y="286" width="1072" height="44" rx="10" fill="#141A23" stroke="#242E3F" stroke-width="1"/>
+  <text x="86" y="313" fill="#34D399" font-family="'SF Mono',Menlo,monospace" font-size="14" font-weight="700">$</text>
+  <text x="106" y="313" fill="#E6EDF3" font-family="'SF Mono',Menlo,monospace" font-size="14">git clone https://github.com/LanyXiaosheng/lany-agent-cli.git &amp;&amp; cd lany-agent-cli &amp;&amp; go build -o lany-agent-cli .</text>
+</svg>

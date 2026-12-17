@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-label="lany-agent-cli Command Palette and Magpie/CC-Switch Model Switcher">
+  <defs>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left Panel: Chinese Command Palette -->
+  <g transform="translate(10, 10)">
+    <rect x="0" y="0" width="580" height="420" rx="16" fill="#0D1117" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="26" y="40" fill="url(#titleGrad)" font-family="'PingFang SC','SF Pro Display',sans-serif" font-size="18" font-weight="700">命令面板</text>
+    <text x="554" y="38" text-anchor="end" font-family="'PingFang SC',sans-serif" font-size="12.5">
+      <tspan fill="#38BDF8" font-weight="600">◉ 系统</tspan>
+      <tspan fill="#4B5A6E">   ○ 用户   ○ MCP</tspan>
+    </text>
+
+    <!-- Search input -->
+    <rect x="24" y="56" width="532" height="36" rx="8" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <text x="40" y="79" fill="#38BDF8" font-family="'SF Mono',monospace" font-size="13.5">&gt;</text>
+    <text x="58" y="79" fill="#6E7F94" font-family="'PingFang SC',sans-serif" font-size="13">输入关键词筛选命令…（支持中英文别名）</text>
+
+    <!-- Command Rows -->
+    <g font-family="'PingFang SC','SF Mono',sans-serif" font-size="13.5">
+      <!-- Active row -->
+      <rect x="24" y="106" width="532" height="34" rx="7" fill="#38BDF8"/>
+      <text x="40" y="128" fill="#0B1018" font-weight="700">切换主题配色</text>
+      <text x="540" y="128" text-anchor="end" fill="#0B1018" font-family="'SF Mono',monospace" font-size="12">/themes</text>
+
+      <text x="40" y="164" fill="#E6EDF3">新建会话</text>
+      <text x="540" y="164" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="12">ctrl+n</text>
+
+      <text x="40" y="198" fill="#E6EDF3">切换模型</text>
+      <text x="540" y="198" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="12">ctrl+l</text>
+
+      <text x="40" y="232" fill="#E6EDF3">压缩会话上下文</text>
+      <text x="540" y="232" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="12">/compact</text>
+
+      <text x="40" y="266" fill="#E6EDF3">管理 MCP 服务</text>
+      <text x="540" y="266" text-anchor="end" fill="#34D399" font-family="'SF Mono',monospace" font-size="12">2 在线</text>
+
+      <text x="40" y="300" fill="#E6EDF3">管理 Skills</text>
+      <text x="540" y="300" text-anchor="end" fill="#C084FC" font-family="'SF Mono',monospace" font-size="12">已加载</text>
+
+      <text x="40" y="334" fill="#E6EDF3">开启透明背景（继承终端）</text>
+      <text x="540" y="334" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="12">/transparent</text>
+    </g>
+
+    <line x1="24" y1="368" x2="556" y2="368" stroke="#242E3F" stroke-width="1"/>
+    <text x="26" y="396" fill="#E6EDF3" font-family="'SF Mono','PingFang SC',monospace" font-size="12">enter <tspan fill="#6E7F94">确认</tspan>   esc <tspan fill="#6E7F94">关闭</tspan>   ↑/↓ <tspan fill="#6E7F94">选择</tspan>   tab <tspan fill="#6E7F94">切换分组</tspan></text>
+  </g>
+
+  <!-- Right Panel: Model Switcher with Magpie & CC-Switch -->
+  <g transform="translate(610, 10)">
+    <rect x="0" y="0" width="580" height="420" rx="16" fill="#0D1117" stroke="#C084FC" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="26" y="40" fill="url(#titleGrad)" font-family="'PingFang SC','SF Pro Display',sans-serif" font-size="18" font-weight="700">切换模型</text>
+    <text x="554" y="38" text-anchor="end" font-family="'PingFang SC',sans-serif" font-size="12.5">
+      <tspan fill="#C084FC" font-weight="600">◉ 主力模型</tspan>
+      <tspan fill="#4B5A6E">   ○ 轻量模型</tspan>
+    </text>
+
+    <!-- Search input -->
+    <rect x="24" y="56" width="532" height="36" rx="8" fill="#141A23" stroke="#2A3548" stroke-width="1"/>
+    <text x="40" y="79" fill="#C084FC" font-family="'SF Mono',monospace" font-size="13.5">&gt;</text>
+    <text x="58" y="79" fill="#6E7F94" font-family="'PingFang SC',sans-serif" font-size="13">选择主力模型（复杂编码与架构任务）</text>
+
+    <!-- Group 1: Magpie -->
+    <text x="26" y="122" fill="#34D399" font-family="'PingFang SC','SF Mono',sans-serif" font-size="12" font-weight="700">● Magpie (本地代理) · 127.0.0.1:3425</text>
+    <line x1="258" y1="118" x2="554" y2="118" stroke="#242E3F" stroke-width="1"/>
+
+    <rect x="24" y="132" width="532" height="34" rx="7" fill="#C084FC"/>
+    <text x="40" y="154" fill="#0B1018" font-family="'SF Mono',monospace" font-size="13.5" font-weight="700">claude-opus-4-6</text>
+    <text x="540" y="154" text-anchor="end" fill="#0B1018" font-family="'SF Mono',monospace" font-size="11.5">200K · 思考 · 视觉</text>
+
+    <text x="40" y="188" fill="#E6EDF3" font-family="'SF Mono',monospace" font-size="13.5">openai/gpt-5.3-codex</text>
+    <text x="540" y="188" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="11.5">400K · 推理</text>
+
+    <text x="40" y="218" fill="#E6EDF3" font-family="'SF Mono',monospace" font-size="13.5">gemini-2.5-pro</text>
+    <text x="540" y="218" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="11.5">1M · 视觉</text>
+
+    <!-- Group 2: CC-Switch -->
+    <text x="26" y="258" fill="#38BDF8" font-family="'PingFang SC','SF Mono',sans-serif" font-size="12" font-weight="700">● CC-Switch (本地代理) · 127.0.0.1:15721</text>
+    <line x1="286" y1="254" x2="554" y2="254" stroke="#242E3F" stroke-width="1"/>
+
+    <text x="40" y="286" fill="#E6EDF3" font-family="'SF Mono',monospace" font-size="13.5">claude-sonnet-4-6</text>
+    <text x="540" y="286" text-anchor="end" fill="#7DD3FC" font-family="'SF Mono',monospace" font-size="11.5">Messages · 200K</text>
+
+    <text x="40" y="316" fill="#E6EDF3" font-family="'SF Mono',monospace" font-size="13.5">kimi-k2.5</text>
+    <text x="540" y="316" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="11.5">Completions · 200K</text>
+
+    <text x="40" y="346" fill="#E6EDF3" font-family="'SF Mono',monospace" font-size="13.5">glm-4.7</text>
+    <text x="540" y="346" text-anchor="end" fill="#6E7F94" font-family="'SF Mono',monospace" font-size="11.5">Completions · 200K</text>
+
+    <line x1="24" y1="368" x2="556" y2="368" stroke="#242E3F" stroke-width="1"/>
+    <text x="26" y="396" fill="#E6EDF3" font-family="'SF Mono','PingFang SC',monospace" font-size="12">enter <tspan fill="#6E7F94">确认</tspan>   tab <tspan fill="#6E7F94">切换类型</tspan>   ctrl+e <tspan fill="#6E7F94">配置</tspan>   esc <tspan fill="#6E7F94">关闭</tspan></text>
+  </g>
+</svg>
