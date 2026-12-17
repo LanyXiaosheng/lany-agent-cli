@@ -1789,8 +1789,8 @@ func ProjectBoundary(dir string) string {
 // Skills in these directories are auto-discovered and their files can be read
 // without permission prompts.
 func GlobalSkillsDirs(configured []string) []string {
-	if crushSkills := os.Getenv("CRUSH_SKILLS_DIR"); crushSkills != "" {
-		return []string{crushSkills}
+	if lanySkills := cmp.Or(os.Getenv("LANY_SKILLS_DIR"), os.Getenv("CRUSH_SKILLS_DIR")); lanySkills != "" {
+		return []string{lanySkills}
 	}
 	if len(configured) > 0 {
 		return configured
@@ -1825,6 +1825,7 @@ func GlobalSkillsDirs(configured []string) []string {
 // project-level skills are discovered. Shared across working-dir and
 // git-root lookups to prevent drift when a new convention is added.
 var projectSkillSubdirs = []string{
+	".lany/skills",
 	".agents/skills",
 	".crush/skills",
 	".claude/skills",

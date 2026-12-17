@@ -2,6 +2,8 @@
 
 **Lany.Xs · LanyXiaosheng** — 极速、高颜值、原生中文的终端 AI 编程智能体（基于 Go + Bubble Tea v2 二次开发）。
 
+> 完整使用手册（安装、快捷键、Skills、MCP、自定义命令、主题调色、Magpie / CC-Switch 接入）请查看 **[USER_GUIDE.md](./USER_GUIDE.md)**。
+
 ```text
   ██   ▄▀▄  █▄ █  ▀▄▀  │  Lany.Xs · LanyXiaosheng
   ██▄  █▀█  █ ▀█   █   │  lany-agent-cli · v1.0.0

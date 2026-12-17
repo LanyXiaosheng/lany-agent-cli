@@ -124,6 +124,14 @@ func buildCommandSources(cfg *config.Config) []commandSource {
 	}
 	return []commandSource{
 		{
+			path:   filepath.Join(home.Config(), "lany", "commands"),
+			prefix: userCommandPrefix,
+		},
+		{
+			path:   filepath.Join(home.Dir(), ".lany", "commands"),
+			prefix: userCommandPrefix,
+		},
+		{
 			path:   filepath.Join(home.Config(), "crush", "commands"),
 			prefix: userCommandPrefix,
 		},
