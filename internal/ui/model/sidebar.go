@@ -118,7 +118,8 @@ func (m *UI) updateSidebarScrollState() {
 	width := m.layout.sidebar.Dx()
 	height := m.layout.sidebar.Dy()
 
-	contentWidth := max(width-2, 1)
+	// Reserve 2 cells on the left for the vertical pane divider ("│ ") and 1 on the right for the scrollbar.
+	contentWidth := max(width-3, 1)
 
 	title := t.Sidebar.SessionTitle.Width(contentWidth).MaxHeight(2).Render(m.session.Title)
 	cwd := common.PrettyPathWithBranch(t, m.com.Workspace.WorkingDir(), m.gitBranchLabel(), contentWidth)
@@ -213,11 +214,27 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 	contentHeight := m.sidebarContentHeight
 	totalLines := m.sidebarTotalLines
 
+	// Draw a crisp vertical divider separating the main chat pane from the sidebar.
+	if area.Dx() >= 3 && area.Dy() > 0 {
+		divStyle := lipgloss.NewStyle().Foreground(m.com.Styles.Logo.FieldColor)
+		divLines := make([]string, area.Dy())
+		for i := range divLines {
+			divLines[i] = divStyle.Render(styles.BorderThin)
+		}
+		divRect := image.Rect(area.Min.X, area.Min.Y, area.Min.X+1, area.Max.Y)
+		uv.NewStyledString(strings.Join(divLines, "\n")).Draw(scr, divRect)
+	}
+
+	innerArea := area
+	if area.Dx() >= 3 {
+		innerArea.Min.X += 2
+	}
+
 	var logoRect, contentRect image.Rectangle
 	layout.Vertical(
 		layout.Len(lipgloss.Height(sidebarLogo)),
 		layout.Fill(1),
-	).Split(area).Assign(&logoRect, &contentRect)
+	).Split(innerArea).Assign(&logoRect, &contentRect)
 
 	// Slice visible lines.
 	end := min(m.sidebarOffset+contentHeight, totalLines)

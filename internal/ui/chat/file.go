@@ -3,12 +3,15 @@ package chat
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/ui/styles"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // -----------------------------------------------------------------------------
@@ -92,7 +95,26 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return header
 	}
 
-	// Render code content with syntax highlighting.
+	// Keep View as a clean single-line summary card by default so reading files
+	// doesn't flood the chat stream; clicking or pressing Space expands the code.
+	if !opts.ExpandedContent {
+		lineCount := strings.Count(content, "\n") + 1
+		badge := fmt.Sprintf("%d 行 · 空格展开", lineCount)
+		badgeW := lipgloss.Width(badge)
+		avail := max(0, cappedWidth-9)
+		summaryParams := slices.Clone(toolParams)
+		if len(summaryParams) == 1 && avail > badgeW+6 {
+			shortFile := ansi.Truncate(file, avail-badgeW-2, "…")
+			gap := max(2, avail-lipgloss.Width(shortFile)-badgeW)
+			summaryParams[0] = shortFile + strings.Repeat(" ", gap) + badge
+		} else {
+			shortFile := ansi.Truncate(file, max(10, avail-badgeW-5), "…")
+			summaryParams[0] = fmt.Sprintf("%s  ·  %s", shortFile, badge)
+		}
+		return toolHeader(sty, opts.Status, "View", cappedWidth, opts, summaryParams...)
+	}
+
+	// Render code content with syntax highlighting when expanded.
 	body := toolOutputCodeContent(sty, params.FilePath, content, params.Offset, cappedWidth, opts.ExpandedContent)
 	return joinToolParts(header, body)
 }
@@ -236,6 +258,24 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 			return joinToolParts(header, errLine)
 		}
 		return strings.Join([]string{header, "", errLine, "", diff}, "\n")
+	}
+
+	if meta.Additions > 0 || meta.Removals > 0 {
+		var statParts []string
+		if meta.Additions > 0 {
+			statParts = append(statParts, fmt.Sprintf("+%d", meta.Additions))
+		}
+		if meta.Removals > 0 {
+			statParts = append(statParts, fmt.Sprintf("-%d", meta.Removals))
+		}
+		badge := strings.Join(statParts, " ")
+		badgeW := lipgloss.Width(badge)
+		avail := max(0, width-9)
+		if avail > badgeW+6 {
+			shortFile := ansi.Truncate(file, avail-badgeW-2, "…")
+			gap := max(2, avail-lipgloss.Width(shortFile)-badgeW)
+			header = toolHeader(sty, opts.Status, "Edit", width, opts, shortFile+strings.Repeat(" ", gap)+badge)
+		}
 	}
 
 	return joinToolParts(header, diff)

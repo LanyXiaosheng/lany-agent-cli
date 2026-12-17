@@ -24,14 +24,14 @@ import (
 
 // assistantMessageTruncateFormat is the text shown when an assistant message is
 // truncated in the collapsed state.
-const assistantMessageTruncateFormat = "… (%d lines hidden) [click or space to expand]"
+const assistantMessageTruncateFormat = "…（已折叠 %d 行，点击或按空格展开）"
 
 // assistantMessageTailWindowFormat is shown above a tail-windowed thinking
 // block to advertise that earlier lines exist and that the user can
 // promote the view to a full expansion. The promotion is wired through
 // the existing ToggleExpanded path (click / space) — F5 deliberately
 // does not add a new keybinding.
-const assistantMessageTailWindowFormat = "… %d earlier lines hidden [click or space for full view]"
+const assistantMessageTailWindowFormat = "… 已省略前 %d 行（点击或按空格查看完整内容）"
 
 // maxCollapsedThinkingHeight defines the maximum height of the thinking
 const maxCollapsedThinkingHeight = 10

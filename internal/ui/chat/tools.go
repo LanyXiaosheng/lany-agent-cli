@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -1021,7 +1022,28 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 	}
 	prefix := toolHeaderPrefix(sty, status, name, opts)
 	prefixWidth := lipgloss.Width(prefix)
-	paramsStr := toolParamList(sty, main, pairs, width-prefixWidth, opts)
+	paramsStr := toolParamList(sty, main, pairs, max(0, width-prefixWidth-2), opts)
+
+	// Render top-level single-line tool headers inside a sleek elevated card bar
+	// so every agent action stands out cleanly from prose paragraphs.
+	if (opts == nil || !opts.Compact) && !strings.Contains(paramsStr, "\n") && width > 4 {
+		bg := sty.Tool.ContentLine.GetBackground()
+		if _, isNoColor := bg.(lipgloss.NoColor); bg != nil && !isNoColor {
+			barIcon := toolIconStyled(sty, status, bg)
+			barSpace := lipgloss.NewStyle().Background(bg).Render(" ")
+			barName := sty.Tool.NameNormal.Background(bg).Render(name)
+			barParams := ""
+			if paramsStr != "" {
+				barParams = lipgloss.NewStyle().Background(bg).Foreground(sty.Tool.ParamMain.GetForeground()).Render(ansi.Strip(paramsStr))
+			}
+			inner := barSpace + barIcon + barSpace + barName + barSpace + barParams
+			innerW := lipgloss.Width(inner)
+			if innerW < width {
+				inner += lipgloss.NewStyle().Background(bg).Render(strings.Repeat(" ", width-innerW))
+			}
+			return ansi.Truncate(inner, width, "")
+		}
+	}
 
 	// When expanded, toolParamList may return multiple lines. Indent
 	// continuation lines to align with the first line's param text.
@@ -1029,6 +1051,25 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 		return prefix + first + "\n" + indentLines(rest, prefixWidth)
 	}
 	return prefix + paramsStr
+}
+
+// toolIconStyled renders the tool status icon on an explicit card background.
+func toolIconStyled(sty *styles.Styles, status ToolStatus, bg color.Color) string {
+	var st lipgloss.Style
+	switch status {
+	case ToolStatusSuccess:
+		st = sty.Tool.IconSuccess
+	case ToolStatusError:
+		st = sty.Tool.IconError
+	case ToolStatusCanceled:
+		st = sty.Tool.IconCancelled
+	default:
+		st = sty.Tool.IconPending
+	}
+	if bg != nil {
+		return st.Background(bg).String()
+	}
+	return st.String()
 }
 
 // toolHeaderPrefix returns the styled "● ToolName " that leads a tool header.

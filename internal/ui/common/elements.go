@@ -102,6 +102,9 @@ func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, 
 	if context != nil {
 		formattedInfo := formatTokensAndCost(t, context.ContextUsed, context.ModelContext, context.Cost, context.EstimatedUsage)
 		parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(formattedInfo))
+		if bar := formatContextBar(t, context.ContextUsed, context.ModelContext, min(24, max(8, width-4))); bar != "" {
+			parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(bar))
+		}
 	}
 
 	if providerName == hyper.DisplayName && hyperCredits != nil {
@@ -164,6 +167,39 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 	}
 
 	return fmt.Sprintf("%s %s", formattedTokens, formattedCost)
+}
+
+// formatContextBar renders a slim visual progress bar showing context window usage.
+func formatContextBar(t *styles.Styles, tokens, contextWindow int64, barWidth int) string {
+	if contextWindow <= 0 || barWidth <= 0 {
+		return ""
+	}
+	ratio := float64(tokens) / float64(contextWindow)
+	if ratio < 0 {
+		ratio = 0
+	}
+	if ratio > 1 {
+		ratio = 1
+	}
+	filled := int(ratio * float64(barWidth))
+	if tokens > 0 && filled == 0 {
+		filled = 1
+	}
+	empty := barWidth - filled
+
+	fillColor := t.Logo.TitleColorB
+	if ratio >= 0.85 {
+		fillColor = t.Tool.IconError.GetForeground()
+	} else if ratio >= 0.70 {
+		fillColor = t.Tool.IconCancelled.GetForeground()
+	}
+	emptyColor := t.Logo.FieldColor
+
+	bar := lipgloss.NewStyle().Foreground(fillColor).Render(strings.Repeat("━", filled))
+	if empty > 0 {
+		bar += lipgloss.NewStyle().Foreground(emptyColor).Render(strings.Repeat("─", empty))
+	}
+	return bar
 }
 
 // FormatCredits formats an integer with comma separators for thousands.

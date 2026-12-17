@@ -6339,16 +6339,32 @@ func (m *UI) randomizePlaceholders() {
 	m.readyPlaceholder = readyPlaceholders[rand.Intn(len(readyPlaceholders))]
 }
 
-// renderEditorView renders the editor view with attachments if any.
+// renderEditorView renders the editor view framed by sleek top/bottom focus
+// hairlines (or attachment chips on the top row when attachments are present).
 func (m *UI) renderEditorView(width int) string {
-	var attachmentsView string
-	if len(m.attachments.List()) > 0 {
-		attachmentsView = m.attachments.Render(width)
+	t := m.com.Styles
+	ruleWidth := max(0, width-2)
+	topColor := t.Logo.FieldColor
+	if m.focus == uiFocusEditor {
+		topColor = t.Logo.TitleColorB
 	}
+
+	topRow := ""
+	if len(m.attachments.List()) > 0 {
+		topRow = m.attachments.Render(width)
+	} else if ruleWidth > 0 {
+		topRow = lipgloss.NewStyle().Foreground(topColor).PaddingLeft(1).Render(strings.Repeat("─", ruleWidth))
+	}
+
+	bottomRow := ""
+	if ruleWidth > 0 {
+		bottomRow = lipgloss.NewStyle().Foreground(t.Logo.FieldColor).PaddingLeft(1).Render(strings.Repeat("─", ruleWidth))
+	}
+
 	return strings.Join([]string{
-		attachmentsView,
+		topRow,
 		m.textarea.View(),
-		"", // margin at bottom of editor
+		bottomRow,
 	}, "\n")
 }
 
