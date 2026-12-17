@@ -4541,7 +4541,9 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		main.Draw(scr, layout.main)
 
 	case uiLanding:
-		m.drawHeader(scr, layout.header)
+		if layout.header.Dy() > 0 {
+			m.drawHeader(scr, layout.header)
+		}
 		main := uv.NewStyledString(m.landingView())
 		main.Draw(scr, layout.main)
 
@@ -5403,38 +5405,23 @@ func (m *UI) generateLayout(w, h int) uiLayout {
 		uiLayout.main = mainRect
 
 	case uiLanding:
-		// Layout
-		//
-		// header
-		// ------
-		// main
-		// ------
-		// editor
-		// ------
-		// help
-		// The blank row above the header is the first thing a short
-		// terminal gives up, before any landing content, and only when
-		// the full landing layout does not fit without it.
-		mainRows := appRect.Dy() - landingHeaderHeight - editorHeight
+		// Layout: the Agent Command Deck owns the full canvas above the editor
+		// (integrating the LANY brand wordmark and live status directly inside
+		// the centered deck frame) so there is no redundant floating header bar.
+		mainRows := appRect.Dy() - editorHeight
 		modelRows := lipgloss.Height(m.modelInfo(appRect.Dx()))
 		if appRect.Min.Y > area.Min.Y && mainRows < landingFullHeight(modelRows) {
 			appRect.Min.Y--
 		}
-		var headerRect, mainRect image.Rectangle
+		var mainRect, editorRect image.Rectangle
+		editorHeight := m.fitInlineEditorHeight(editorHeight, appRect.Dy(), 0)
 		layout.Vertical(
-			layout.Len(landingHeaderHeight),
+			layout.Len(appRect.Dy()-editorHeight),
 			layout.Fill(1),
-		).Split(appRect).Assign(&headerRect, &mainRect)
-		var editorRect image.Rectangle
-		editorHeight := m.fitInlineEditorHeight(editorHeight, mainRect.Dy(), 0)
-		layout.Vertical(
-			layout.Len(mainRect.Dy()-editorHeight),
-			layout.Fill(1),
-		).Split(mainRect).Assign(&mainRect, &editorRect)
-		// Remove extra padding from editor (but keep it for header and main)
+		).Split(appRect).Assign(&mainRect, &editorRect)
+		// Remove extra padding from editor (but keep it for main)
 		editorRect.Min.X -= 1
 		editorRect.Max.X += 1
-		uiLayout.header = headerRect
 		uiLayout.main = mainRect
 		uiLayout.editor = editorRect
 
