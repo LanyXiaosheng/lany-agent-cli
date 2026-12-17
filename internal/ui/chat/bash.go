@@ -89,17 +89,20 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		options = append(options, "background", "true")
 	}
 
-	// Build a crisp single-card Bash header with right-aligned PASS / FAIL badge
-	// matching preview-main.svg. When collapsed and successful, return just the
-	// compact card (click or press Space to inspect full command & output).
-	if !opts.Compact && opts.HasResult() && !opts.Result.IsError && !opts.ExpandedContent {
-		bg, hasBg := toolCardBg(sty)
+	// Render collapsed Bash calls as a crisp 1-line Aurora Timeline Rail entry:
+	//   ├─ ✓ Bash  检查 playwright 可用性                                PASS · 1s
+	//   ├─ ✗ Bash  orca browser --screenshot — unknown flag          FAIL · 空格查看
+	// Clicking or pressing Space expands the full command & output inside a rail card.
+	if !opts.Compact && opts.HasResult() && !opts.ExpandedContent {
+		lead := singleLine(rawCmd)
+		if d := strings.TrimSpace(params.Description); d != "" {
+			lead = singleLine(d)
+		}
+		if opts.Result.IsError {
+			return renderTimelineErrorRow(sty, "Bash", lead, toolErrorText(opts.Result), cappedWidth)
+		}
 		passStyle := lipgloss.NewStyle().Foreground(sty.Tool.IconSuccess.GetForeground()).Bold(true)
 		metaStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
-		if hasBg {
-			passStyle = passStyle.Background(bg)
-			metaStyle = metaStyle.Background(bg)
-		}
 		badge := passStyle.Render("PASS")
 		if opts.Elapsed > 0 {
 			durStr := common.FormatDuration(opts.Elapsed)
@@ -108,11 +111,7 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 			}
 			badge += metaStyle.Render(" · " + durStr)
 		}
-		lead := singleLine(rawCmd)
-		if d := strings.TrimSpace(params.Description); d != "" {
-			lead = singleLine(d)
-		}
-		return renderToolCardHeader(sty, opts.Status, "Bash", lead, badge, cappedWidth)
+		return renderTimelineToolRow(sty, opts.Status, "Bash", lead, badge, cappedWidth)
 	}
 
 	header := bashHeader(sty, opts, cappedWidth, params.Description, cmd, options)
@@ -506,14 +505,33 @@ func jobHeader(sty *styles.Styles, opts *ToolRenderOpts, action, shellID, descri
 	return prefix + " " + sty.Tool.JobDescription.Render(truncatedDesc) + took
 }
 
-// joinToolParts fuses a rounded tool header card with its body into ONE unified
-// rounded container ("╭───╮ / │ header │ / ├───┤ / │ body │ / ╰───╯") so no
-// tool ever leaves a detached output slab hanging below a closed header card.
+// joinToolParts fuses a tool header with its body cleanly:
+//   - 3-row rounded header cards fuse into ONE seamless card ("╭─╮ / │ h │ / ├─┤ / │ b │ / ╰─╯")
+//   - 1-line Aurora Timeline Rail headers ("├─ ...") mount their body directly under
+//     the continuous vertical rail ("│  ...") while stripping legacy "│ " prefixes.
 func joinToolParts(header, body string) string {
 	if body == "" {
 		return header
 	}
 	hLines := strings.Split(header, "\n")
+	if len(hLines) == 1 && strings.HasPrefix(ansi.Strip(hLines[0]), "├─ ") {
+		railPrefix := "│  "
+		if idx := strings.Index(hLines[0], "├─"); idx >= 0 {
+			railPrefix = hLines[0][:idx] + "│\x1b[0m  "
+		}
+		bLines := strings.Split(body, "\n")
+		out := make([]string, 0, len(bLines)+1)
+		out = append(out, hLines[0])
+		for _, ln := range bLines {
+			if plain := ansi.Strip(ln); strings.HasPrefix(plain, "│ ") {
+				ln = ansi.Cut(ln, 2, lipgloss.Width(ln))
+			} else if strings.HasPrefix(plain, "│") {
+				ln = ansi.Cut(ln, 1, lipgloss.Width(ln))
+			}
+			out = append(out, railPrefix+ln)
+		}
+		return strings.Join(out, "\n")
+	}
 	if len(hLines) == 3 {
 		topPlain := ansi.Strip(hLines[0])
 		botPlain := ansi.Strip(hLines[2])

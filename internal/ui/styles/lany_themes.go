@@ -138,21 +138,67 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Messages.AssistantInfoDuration = lipgloss.NewStyle().Foreground(lipgloss.Color("#6E8299"))
 
 	// Harmonious editorial Markdown typography for the main content area:
-	// crisp soft-snow body prose, bright white bold emphasis, and aurora sky-cyan
-	// inline code pills instead of jarring red-pink error-like highlights.
+	// crisp soft-snow body prose, bright white bold emphasis, structured H1–H6
+	// hierarchy with zero raw "## / ###" hash marks, aurora sky-cyan inline
+	// code pills, clean tables, and distinct blockquote accent bars.
 	s.Markdown.Document.Color = hex(lipgloss.Color("#DCE6F2"))
 	s.Markdown.Strong.Color = hex(lipgloss.Color("#F8FAFC"))
 	s.Markdown.Emph.Color = hex(lipgloss.Color("#CBD5E1"))
 	s.Markdown.Heading.Color = hex(lipgloss.Color("#7DD3FC"))
-	s.Markdown.H1.Color = hex(lipgloss.Color("#7DD3FC"))
-	s.Markdown.H1.BackgroundColor = hex(lipgloss.Color("#162336"))
+	s.Markdown.H1.Prefix = "▎ "
+	s.Markdown.H1.Suffix = " "
+	s.Markdown.H1.Color = hex(lipgloss.Color("#F8FAFC"))
+	s.Markdown.H1.BackgroundColor = hex(lipgloss.Color("#1E2C42"))
+	s.Markdown.H1.Bold = new(true)
+	s.Markdown.H2.Prefix = "▸ "
+	s.Markdown.H2.Color = hex(lipgloss.Color("#38BDF8"))
+	s.Markdown.H2.Bold = new(true)
+	s.Markdown.H3.Prefix = "› "
+	s.Markdown.H3.Color = hex(lipgloss.Color("#C084FC"))
+	s.Markdown.H3.Bold = new(true)
+	s.Markdown.H4.Prefix = "· "
+	s.Markdown.H4.Color = hex(lipgloss.Color("#34D399"))
+	s.Markdown.H4.Bold = new(true)
+	s.Markdown.H5.Prefix = "  "
+	s.Markdown.H5.Color = hex(lipgloss.Color("#93C5FD"))
+	s.Markdown.H5.Bold = new(true)
+	s.Markdown.H6.Prefix = "  "
+	s.Markdown.H6.Color = hex(lipgloss.Color("#94A3B8"))
+	s.Markdown.H6.Bold = new(false)
 	s.Markdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
 	s.Markdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
+	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#DCE6F2"))
 	s.Markdown.BlockQuote.Color = hex(lipgloss.Color("#94A3B8"))
-	s.Markdown.HorizontalRule.Color = hex(lipgloss.Color("#2A3648"))
-	s.Markdown.HorizontalRule.Format = "\n────────────────────────\n"
+	s.Markdown.BlockQuote.IndentToken = new("▎ ")
+	s.Markdown.HorizontalRule.Color = hex(lipgloss.Color("#35455C"))
+	s.Markdown.HorizontalRule.Format = "\n────────────────────────────\n"
+	s.Markdown.Link.Color = hex(lipgloss.Color("#38BDF8"))
+	s.Markdown.LinkText.Color = hex(lipgloss.Color("#7DD3FC"))
+	s.Markdown.Table.Color = hex(lipgloss.Color("#CBD5E1"))
+	s.Markdown.Table.CenterSeparator = new("┼")
+	s.Markdown.Table.ColumnSeparator = new("│")
+	s.Markdown.Table.RowSeparator = new("─")
+
+	// Strip raw markdown hash marks in QuietMarkdown (thinking) and PlanMarkdown too.
+	s.QuietMarkdown.H1.Prefix = "▎ "
+	s.QuietMarkdown.H2.Prefix = "▸ "
+	s.QuietMarkdown.H3.Prefix = "› "
+	s.QuietMarkdown.H4.Prefix = "· "
+	s.QuietMarkdown.H5.Prefix = "  "
+	s.QuietMarkdown.H6.Prefix = "  "
+	s.QuietMarkdown.BlockQuote.IndentToken = new("▎ ")
+	s.PlanMarkdown.H1.Prefix = "▎ "
+	s.PlanMarkdown.H1.Color = hex(lipgloss.Color("#F8FAFC"))
+	s.PlanMarkdown.H1.BackgroundColor = hex(lipgloss.Color("#1E2C42"))
+	s.PlanMarkdown.H2.Prefix = "▸ "
+	s.PlanMarkdown.H2.Color = hex(lipgloss.Color("#38BDF8"))
+	s.PlanMarkdown.H3.Prefix = "› "
+	s.PlanMarkdown.H3.Color = hex(lipgloss.Color("#C084FC"))
+	s.PlanMarkdown.H4.Prefix = "· "
+	s.PlanMarkdown.H4.Color = hex(lipgloss.Color("#34D399"))
 	s.PlanMarkdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
 	s.PlanMarkdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
+	s.PlanMarkdown.CodeBlock.Color = hex(lipgloss.Color("#DCE6F2"))
 
 	// Crisp, legible bottom status bar help shortcuts matching preview-main.svg.
 	s.Help.ShortKey = lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1"))
@@ -250,6 +296,26 @@ func lanyInkOpts() quickStyleOpts {
 func lanyInkOverrides(s Styles) Styles {
 	s.Logo.FieldColor = lipgloss.Color("#355C5E")
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#355C5E"))
+	s.Markdown.H1.Prefix = "▎ "
+	s.Markdown.H2.Prefix = "▸ "
+	s.Markdown.H2.Color = hex(lipgloss.Color("#5EEAD4"))
+	s.Markdown.H2.Bold = new(true)
+	s.Markdown.H3.Prefix = "› "
+	s.Markdown.H3.Color = hex(lipgloss.Color("#F5B971"))
+	s.Markdown.H3.Bold = new(true)
+	s.Markdown.H4.Prefix = "· "
+	s.Markdown.H4.Color = hex(lipgloss.Color("#6EE7B7"))
+	s.Markdown.H4.Bold = new(true)
+	s.Markdown.H5.Prefix = "  "
+	s.Markdown.H6.Prefix = "  "
+	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#ECEFF1"))
+	s.Markdown.BlockQuote.IndentToken = new("▎ ")
+	s.Markdown.Table.CenterSeparator = new("┼")
+	s.Markdown.Table.ColumnSeparator = new("│")
+	s.Markdown.Table.RowSeparator = new("─")
+	s.QuietMarkdown.H2.Prefix = "▸ "
+	s.QuietMarkdown.H3.Prefix = "› "
+	s.QuietMarkdown.H4.Prefix = "· "
 	return s
 }
 
@@ -324,5 +390,25 @@ func lanyDaylightOpts() quickStyleOpts {
 func lanyDaylightOverrides(s Styles) Styles {
 	s.Logo.FieldColor = lipgloss.Color("#94A3B8")
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#94A3B8"))
+	s.Markdown.H1.Prefix = "▎ "
+	s.Markdown.H2.Prefix = "▸ "
+	s.Markdown.H2.Color = hex(lipgloss.Color("#4F46E5"))
+	s.Markdown.H2.Bold = new(true)
+	s.Markdown.H3.Prefix = "› "
+	s.Markdown.H3.Color = hex(lipgloss.Color("#0284C7"))
+	s.Markdown.H3.Bold = new(true)
+	s.Markdown.H4.Prefix = "· "
+	s.Markdown.H4.Color = hex(lipgloss.Color("#059669"))
+	s.Markdown.H4.Bold = new(true)
+	s.Markdown.H5.Prefix = "  "
+	s.Markdown.H6.Prefix = "  "
+	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#0F172A"))
+	s.Markdown.BlockQuote.IndentToken = new("▎ ")
+	s.Markdown.Table.CenterSeparator = new("┼")
+	s.Markdown.Table.ColumnSeparator = new("│")
+	s.Markdown.Table.RowSeparator = new("─")
+	s.QuietMarkdown.H2.Prefix = "▸ "
+	s.QuietMarkdown.H3.Prefix = "› "
+	s.QuietMarkdown.H4.Prefix = "· "
 	return s
 }

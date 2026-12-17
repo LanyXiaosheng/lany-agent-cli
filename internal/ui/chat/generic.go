@@ -96,26 +96,20 @@ func (g *GenericToolRenderContext) RenderTool(sty *styles.Styles, width int, opt
 		return joinToolParts(header, body)
 	}
 
-	// Keep long generic/MCP tool results collapsed into a crisp summary card by
-	// default (click or press Space to expand inside a unified rounded card).
+	// Keep long generic/MCP tool results collapsed into a crisp 1-line timeline
+	// row by default (click or press Space to expand inside a rail-embedded card).
 	lineCount := strings.Count(opts.Result.Content, "\n") + 1
-	if !opts.ExpandedContent && !opts.Result.IsError && lineCount > 3 {
-		badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
-		if bg, hasBg := toolCardBg(sty); hasBg {
-			badgeStyle = badgeStyle.Background(bg)
-		}
-		mainParam := ""
-		if len(toolParams) > 0 {
-			mainParam = toolParams[0]
-		}
-		return renderToolCardHeader(sty, opts.Status, name, mainParam, badgeStyle.Render(fmt.Sprintf("%d 行 · 空格展开", lineCount)), cappedWidth)
-	}
-
-	bodyInnerWidth := max(10, cappedWidth-2)
-	body := toolOutputPlainContent(sty, opts.Result.Content, bodyInnerWidth, opts.ExpandedContent)
 	mainParam := ""
 	if len(toolParams) > 0 {
 		mainParam = toolParams[0]
 	}
-	return renderUnifiedToolCard(sty, opts.Status, name, mainParam, "", body, cappedWidth)
+	if !opts.ExpandedContent && !opts.Result.IsError && lineCount > 3 {
+		badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+		return renderTimelineToolRow(sty, opts.Status, name, mainParam, badgeStyle.Render(fmt.Sprintf("%d 行 · 空格展开 ▸", lineCount)), cappedWidth)
+	}
+
+	cardW := max(14, cappedWidth-3)
+	bodyInnerWidth := max(10, cardW-2)
+	body := toolOutputPlainContent(sty, opts.Result.Content, bodyInnerWidth, opts.ExpandedContent)
+	return renderRailEmbeddedCard(sty, opts.Status, name, mainParam, "", body, cappedWidth)
 }

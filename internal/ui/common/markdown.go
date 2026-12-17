@@ -11,6 +11,7 @@ import (
 
 	"charm.land/glamour/v2"
 	"charm.land/glamour/v2/ansi"
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
@@ -136,6 +137,7 @@ var (
 	mdCacheMu    sync.Mutex
 	mdCache      = map[int]*glamour.TermRenderer{}
 	quietMDCache = map[int]*glamour.TermRenderer{}
+	stepMDCache  = map[int]*glamour.TermRenderer{}
 	userMDCache  = map[int]*glamour.TermRenderer{}
 	planMDCache  = map[int]*glamour.TermRenderer{}
 )
@@ -217,6 +219,51 @@ func QuietMarkdownRenderer(sty *styles.Styles, width int) *glamour.TermRenderer 
 	return r
 }
 
+// StepMarkdownRenderer returns a glamour [glamour.TermRenderer] tuned for
+// intermediate agent step narration on the timeline rail: softly subdued prose
+// with no background fill, while preserving inline code pills and clean
+// headings so intermediate steps stay legible without competing with the final
+// answer.
+func StepMarkdownRenderer(sty *styles.Styles, width int) *glamour.TermRenderer {
+	mdCacheMu.Lock()
+	defer mdCacheMu.Unlock()
+	if r, ok := stepMDCache[width]; ok {
+		return r
+	}
+	cfg := codeBlockConfig(sty.Markdown)
+	muted := "#8FA2B8"
+	if c := sty.Resource.DefaultDescFg; c != nil {
+		if _, isNo := c.(lipgloss.NoColor); !isNo {
+			r, g, b, _ := c.RGBA()
+			muted = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+		}
+	}
+	subStrong := "#CBD5E1"
+	if c := sty.Resource.Heading.GetForeground(); c != nil {
+		if _, isNo := c.(lipgloss.NoColor); !isNo {
+			r, g, b, _ := c.RGBA()
+			subStrong = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+		}
+	}
+	cfg.Document.Color = &muted
+	cfg.Document.BackgroundColor = nil
+	cfg.Strong.Color = &subStrong
+	cfg.Emph.Color = &muted
+	cfg.Heading.Color = &subStrong
+	cfg.H1.BackgroundColor = nil
+	cfg.H1.Color = &subStrong
+	cfg.H2.Color = &subStrong
+	cfg.H3.Color = &subStrong
+	cfg.H4.Color = &muted
+	r, _ := glamour.NewTermRenderer(
+		glamour.WithStyles(cfg),
+		glamour.WithWordWrap(width),
+		glamour.WithChromaFormatter(formatterName),
+	)
+	stepMDCache[width] = r
+	return r
+}
+
 // PlanMarkdownRenderer returns a glamour [glamour.TermRenderer] that keeps the
 // rich markdown colors but paints the plan-card background under every
 // primitive, for the final plan message card. Renderers are memoized per width
@@ -257,6 +304,7 @@ func InvalidateMarkdownRendererCache() {
 
 	mdCache = map[int]*glamour.TermRenderer{}
 	quietMDCache = map[int]*glamour.TermRenderer{}
+	stepMDCache = map[int]*glamour.TermRenderer{}
 	userMDCache = map[int]*glamour.TermRenderer{}
 	planMDCache = map[int]*glamour.TermRenderer{}
 	rendererLocks = map[*glamour.TermRenderer]*sync.Mutex{}

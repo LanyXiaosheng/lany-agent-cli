@@ -784,6 +784,12 @@ func toolStateBlock(sty *styles.Styles, opts *ToolRenderOpts, width int, header 
 	var msg string
 	switch opts.Status {
 	case ToolStatusError:
+		// Keep collapsed tool errors as a calm single-line timeline entry so a
+		// failed intermediate step never renders a blinding red box or clips as
+		// a stray red bar at the bottom of the viewport. Space/click expands it.
+		if !opts.ExpandedContent && !opts.Compact && strings.HasPrefix(ansi.Strip(header), "├─ ") {
+			return appendTimelineErrorSummary(sty, header, toolErrorText(opts.Result), width), true
+		}
 		msg = toolErrorBlock(sty, opts.Result, width, opts.ExpandedContent)
 	case ToolStatusCanceled:
 		msg = sty.Tool.StateCancelled.Render("Canceled.")
@@ -1018,17 +1024,172 @@ func toolCardBg(sty *styles.Styles) (color.Color, bool) {
 	return bg, true
 }
 
-// toolCardBorderColor returns a crisp border hue matching the tool call status.
+// toolCardBorderColor returns a crisp, calm border hue for embedded cards.
 func toolCardBorderColor(sty *styles.Styles, status ToolStatus) color.Color {
-	if status == ToolStatusError {
-		return sty.Tool.IconError.GetForeground()
-	}
 	if c := sty.Tool.Body.GetBorderLeftForeground(); c != nil {
 		if _, isNo := c.(lipgloss.NoColor); !isNo {
 			return c
 		}
 	}
 	return sty.Logo.FieldColor
+}
+
+// timelineRailStyle returns the subdued aurora slate style for vertical timeline
+// connectors ("│", "├─", "└─").
+func timelineRailStyle(sty *styles.Styles) lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(toolCardBorderColor(sty, ToolStatusSuccess))
+}
+
+// renderTimelineToolRow renders a lightweight 1-line Aurora Timeline Rail entry:
+//
+//	├─ ✓ Bash  检查 playwright 可用性                                    PASS · 1s
+//
+// Ordinary collapsed tool calls stay 1 row tall with zero heavy box borders,
+// saving ~60% vertical space and keeping intermediate steps visually secondary
+// to user prompts, expanded diffs, and final answers.
+func renderTimelineToolRow(sty *styles.Styles, status ToolStatus, name, mainText, rightBadge string, width int) string {
+	if width < 8 {
+		return toolHeaderPrefix(sty, status, name, nil) + mainText
+	}
+	rail := timelineRailStyle(sty).Render("├─")
+	icon := toolIcon(sty, status)
+	nameStyle := sty.Tool.NameNormal
+	if status == ToolStatusError {
+		nameStyle = lipgloss.NewStyle().Foreground(sty.Tool.IconError.GetForeground()).Bold(true)
+	}
+	leftPrefix := rail + " " + icon + " " + nameStyle.Render(name)
+	leftPrefixW := lipgloss.Width(leftPrefix)
+
+	badgeW := lipgloss.Width(rightBadge)
+	if badgeW > 0 && leftPrefixW+badgeW+3 > width {
+		rightBadge, badgeW = "", 0
+	}
+
+	mainBudget := width - leftPrefixW
+	if badgeW > 0 {
+		mainBudget -= badgeW + 2
+	}
+	renderedMain := ""
+	if mainText != "" && mainBudget > 2 {
+		mainPlain := strings.ReplaceAll(strings.TrimSpace(ansi.Strip(mainText)), "\n", " ")
+		trunc := ansi.Truncate(mainPlain, mainBudget-2, "…")
+		renderedMain = "  " + sty.Tool.ParamMain.Render(trunc)
+	}
+
+	left := leftPrefix + renderedMain
+	leftW := lipgloss.Width(left)
+	if badgeW == 0 {
+		return ansi.Truncate(left, width, "…")
+	}
+	gap := max(1, width-leftW-badgeW)
+	return ansi.Truncate(left+strings.Repeat(" ", gap)+rightBadge, width, "")
+}
+
+// renderTimelineErrorRow renders a calm single-line failed tool row on the
+// timeline rail with a concise error summary and "FAIL · 空格查看" badge.
+func renderTimelineErrorRow(sty *styles.Styles, name, mainText, errText string, width int) string {
+	firstErr := firstNonEmptyLine(errText)
+	errColor := sty.Tool.IconError.GetForeground()
+	failBadge := lipgloss.NewStyle().Foreground(errColor).Bold(true).Render("FAIL") +
+		lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg).Render(" · 空格查看")
+
+	if width < 14 {
+		return renderTimelineToolRow(sty, ToolStatusError, name, mainText, failBadge, width)
+	}
+	rail := timelineRailStyle(sty).Render("├─")
+	icon := toolIcon(sty, ToolStatusError)
+	nameStyled := lipgloss.NewStyle().Foreground(errColor).Bold(true).Render(name)
+	leftPrefix := rail + " " + icon + " " + nameStyled
+	leftPrefixW := lipgloss.Width(leftPrefix)
+	badgeW := lipgloss.Width(failBadge)
+	if leftPrefixW+badgeW+3 > width {
+		failBadge, badgeW = "", 0
+	}
+
+	budget := width - leftPrefixW
+	if badgeW > 0 {
+		budget -= badgeW + 2
+	}
+
+	var mid string
+	mainPlain := strings.ReplaceAll(strings.TrimSpace(ansi.Strip(mainText)), "\n", " ")
+	if mainPlain != "" && budget > 4 {
+		mainMax := budget - 2
+		if firstErr != "" && mainMax > 24 {
+			mainMax = min(mainMax, max(16, (budget-2)/2))
+		}
+		mid = "  " + sty.Tool.ParamMain.Render(ansi.Truncate(mainPlain, mainMax, "…"))
+	}
+	if firstErr != "" {
+		rem := budget - lipgloss.Width(mid)
+		if rem > 6 {
+			errPreview := ansi.Truncate(firstErr, rem-3, "…")
+			mid += " " + lipgloss.NewStyle().Foreground(errColor).Render("— "+errPreview)
+		}
+	}
+
+	left := leftPrefix + mid
+	if badgeW == 0 {
+		return ansi.Truncate(left, width, "…")
+	}
+	gap := max(1, width-lipgloss.Width(left)-badgeW)
+	return ansi.Truncate(left+strings.Repeat(" ", gap)+failBadge, width, "")
+}
+
+// appendTimelineErrorSummary upgrades a generic single-line timeline header
+// into a calm error row containing the concise first line of errText.
+func appendTimelineErrorSummary(sty *styles.Styles, header, errText string, width int) string {
+	plain := strings.TrimPrefix(ansi.Strip(header), "├─ ")
+	// Strip leading status icon + space.
+	fields := strings.Fields(plain)
+	name := "Tool"
+	mainText := ""
+	if len(fields) >= 2 {
+		name = fields[1]
+		if idx := strings.Index(plain, name); idx >= 0 {
+			mainText = strings.TrimSpace(plain[idx+len(name):])
+		}
+	}
+	return renderTimelineErrorRow(sty, name, mainText, errText, width)
+}
+
+func firstNonEmptyLine(s string) string {
+	for _, ln := range strings.Split(s, "\n") {
+		if t := strings.TrimSpace(ln); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// renderRailEmbeddedCard mounts a unified rounded card inside the Aurora
+// Timeline Rail:
+//
+//	├─ ╭──────────────────────────────────────────────────────╮
+//	│  │ ✓ Edit  src/styles/postal-home.css       +4 -2 · CSS │
+//	│  ├──────────────────────────────────────────────────────┤
+//	│  │ diff lines...                                        │
+//	│  ╰──────────────────────────────────────────────────────╯
+func renderRailEmbeddedCard(sty *styles.Styles, status ToolStatus, name, mainText, rightBadge, body string, width int) string {
+	const railPrefixW = 3 // "├─ " / "│  "
+	if width < 14 {
+		return renderUnifiedToolCard(sty, status, name, mainText, rightBadge, body, width)
+	}
+	cardW := width - railPrefixW
+	card := renderUnifiedToolCard(sty, status, name, mainText, rightBadge, body, cardW)
+	rail := timelineRailStyle(sty)
+	firstLead := rail.Render("├─") + " "
+	contLead := rail.Render("│") + "  "
+
+	lines := strings.Split(card, "\n")
+	for i, ln := range lines {
+		if i == 0 {
+			lines[i] = firstLead + ln
+		} else {
+			lines[i] = contLead + ln
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // renderToolCardHeader renders a top-level tool action inside a sleek full-width
@@ -1111,6 +1272,12 @@ func renderUnifiedToolCard(sty *styles.Styles, status ToolStatus, name, mainText
 	rows := make([]string, 0, len(bodyLines)+4)
 	rows = append(rows, top, mid, borderStyle.Render("├"+horiz+"┤"))
 	for _, ln := range bodyLines {
+		// Strip any legacy left rail ("│ ") added by sty.Tool.Body so cards never draw "││".
+		if plain := ansi.Strip(ln); strings.HasPrefix(plain, "│ ") {
+			ln = ansi.Cut(ln, 2, lipgloss.Width(ln))
+		} else if strings.HasPrefix(plain, "│") {
+			ln = ansi.Cut(ln, 1, lipgloss.Width(ln))
+		}
 		ln = ansi.Truncate(ln, bodyInnerW, "")
 		if w := lipgloss.Width(ln); w < bodyInnerW {
 			ln += strings.Repeat(" ", bodyInnerW-w)
@@ -1135,11 +1302,7 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 	var elapsedBadge string
 	if opts != nil && opts.Elapsed >= toolTimerThreshold {
 		if opts == nil || !opts.Compact {
-			bg, hasBg := toolCardBg(sty)
 			st := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
-			if hasBg {
-				st = st.Background(bg)
-			}
 			elapsedBadge = st.Render(common.FormatDuration(opts.Elapsed))
 		} else {
 			pairs = append(slices.Clip(pairs), "took", common.FormatDuration(opts.Elapsed))
@@ -1149,10 +1312,10 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 	prefixWidth := lipgloss.Width(prefix)
 	paramsStr := toolParamList(sty, main, pairs, max(0, width-prefixWidth-2), opts)
 
-	// Render top-level single-line tool headers inside a sleek rounded card bar
-	// so every agent action stands out cleanly from prose paragraphs.
+	// Render top-level single-line tool headers as a clean 1-line Aurora
+	// Timeline Rail entry ("├─ ✓ Tool  params   badge").
 	if (opts == nil || !opts.Compact) && !strings.Contains(paramsStr, "\n") && width >= 10 {
-		return renderToolCardHeader(sty, status, name, paramsStr, elapsedBadge, width)
+		return renderTimelineToolRow(sty, status, name, paramsStr, elapsedBadge, width)
 	}
 
 	// When expanded, toolParamList may return multiple lines. Indent

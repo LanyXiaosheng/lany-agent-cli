@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/xml"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -106,9 +107,9 @@ func (m *UserMessageItem) RawRender(width int) string {
 		return m.renderHighlighted(content, cappedWidth, height)
 	}
 
-	// Render user prompt inside a clean rounded aurora card (no background fill
-	// over glamour's ANSI resets, eliminating broken trailing background patches).
-	innerWidth := max(10, cappedWidth-7) // "│ ›  " (5) + " │" (2)
+	// Render user prompt as a crisp Aurora Turn Anchor ("┃ ›  <prompt>   HH:MM")
+	// with a thick cyan left bar and no fragile background fills over glamour ANSI.
+	innerWidth := max(10, cappedWidth-5) // "┃ ›  " = 5 cells
 	renderer := common.UserMarkdownRenderer(m.sty, innerWidth)
 	mu := common.LockMarkdownRenderer(renderer)
 
@@ -131,29 +132,46 @@ func (m *UserMessageItem) RawRender(width int) string {
 		}
 	}
 
-	if content != "" && cappedWidth >= 12 {
-		borderStyle := lipgloss.NewStyle().Foreground(m.sty.Logo.FieldColor)
-		promptAccent := lipgloss.NewStyle().Foreground(m.sty.Tool.NameNormal.GetForeground()).Bold(true).Render("›")
-		textStyle := lipgloss.NewStyle().Foreground(m.sty.Sidebar.SessionTitle.GetForeground())
+	if content != "" && cappedWidth >= 10 {
+		accentColor := m.sty.Tool.NameNormal.GetForeground()
+		bar := lipgloss.NewStyle().Foreground(accentColor).Render("┃")
+		promptAccent := lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render("›")
+		textStyle := lipgloss.NewStyle().Foreground(m.sty.Sidebar.SessionTitle.GetForeground()).Bold(true)
+
+		var timeBadge string
+		if ts := m.message.CreatedAt; ts > 0 {
+			var t time.Time
+			if ts > 1_000_000_000_000 {
+				t = time.UnixMilli(ts)
+			} else {
+				t = time.Unix(ts, 0)
+			}
+			timeBadge = lipgloss.NewStyle().Foreground(m.sty.Resource.AdditionalText.GetForeground()).Render(t.Format("15:04"))
+		}
+		timeBadgeW := lipgloss.Width(timeBadge)
 
 		rawLines := strings.Split(content, "\n")
-		framed := make([]string, 0, len(rawLines)+2)
-		framed = append(framed, borderStyle.Render("╭"+strings.Repeat("─", cappedWidth-2)+"╮"))
+		anchored := make([]string, 0, len(rawLines))
 		for i, ln := range rawLines {
-			lead := "   "
-			if i == 0 {
-				lead = promptAccent + "  "
-			}
-			ln = strings.TrimRight(ln, " ")
+			trimmedPlain := strings.TrimRight(ansi.Strip(ln), " ")
+			ln = ansi.Cut(ln, 0, lipgloss.Width(trimmedPlain))
 			ln = ansi.Truncate(ln, innerWidth, "")
 			if ln == ansi.Strip(ln) {
 				ln = textStyle.Render(ln)
 			}
-			pad := max(0, innerWidth-lipgloss.Width(ln))
-			framed = append(framed, borderStyle.Render("│")+" "+lead+ln+strings.Repeat(" ", pad)+" "+borderStyle.Render("│"))
+			if i == 0 {
+				row := bar + " " + promptAccent + "  " + ln
+				if timeBadgeW > 0 {
+					if gap := cappedWidth - lipgloss.Width(row) - timeBadgeW; gap >= 2 {
+						row += strings.Repeat(" ", gap) + timeBadge
+					}
+				}
+				anchored = append(anchored, row)
+			} else {
+				anchored = append(anchored, bar+"    "+ln)
+			}
 		}
-		framed = append(framed, borderStyle.Render("╰"+strings.Repeat("─", cappedWidth-2)+"╯"))
-		content = strings.Join(framed, "\n")
+		content = strings.Join(anchored, "\n")
 	}
 
 	height = lipgloss.Height(content)

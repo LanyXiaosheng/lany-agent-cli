@@ -94,24 +94,27 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return header
 	}
 
-	// Keep View as a clean single-line summary card by default so reading files
-	// doesn't flood the chat stream; clicking or pressing Space expands the code.
+	// Keep View as a clean 1-line timeline entry by default so reading files
+	// doesn't flood the chat stream; clicking or pressing Space expands the code
+	// inside a rail-mounted rounded card.
+	lineCount := strings.Count(content, "\n") + 1
 	if !opts.ExpandedContent {
-		lineCount := strings.Count(content, "\n") + 1
-		badgeText := fmt.Sprintf("%d 行 · 空格展开", lineCount)
+		badgeText := fmt.Sprintf("%d 行 · 空格展开 ▸", lineCount)
 		if opts.Elapsed >= toolTimerThreshold {
-			badgeText = fmt.Sprintf("%d 行 · %s", lineCount, common.FormatDuration(opts.Elapsed))
+			badgeText = fmt.Sprintf("%d 行 · %s ▸", lineCount, common.FormatDuration(opts.Elapsed))
 		}
 		badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
-		if bg, hasBg := toolCardBg(sty); hasBg {
-			badgeStyle = badgeStyle.Background(bg)
-		}
-		return renderToolCardHeader(sty, opts.Status, "View", file, badgeStyle.Render(badgeText), cappedWidth)
+		return renderTimelineToolRow(sty, opts.Status, "View", file, badgeStyle.Render(badgeText), cappedWidth)
 	}
 
-	// Render code content with syntax highlighting when expanded.
-	body := toolOutputCodeContent(sty, params.FilePath, content, params.Offset, cappedWidth, opts.ExpandedContent)
-	return joinToolParts(header, body)
+	// Render code content with syntax highlighting inside a rail-embedded card.
+	cardW := max(14, cappedWidth-3)
+	body := toolOutputCodeContent(sty, params.FilePath, content, params.Offset, max(10, cardW-2), opts.ExpandedContent)
+	badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+	if bg, hasBg := toolCardBg(sty); hasBg {
+		badgeStyle = badgeStyle.Background(bg)
+	}
+	return renderRailEmbeddedCard(sty, opts.Status, "View", file, badgeStyle.Render(fmt.Sprintf("%d 行 · 空格收起", lineCount)), body, cappedWidth)
 }
 
 // -----------------------------------------------------------------------------
@@ -246,6 +249,9 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	// content. Rendering a diff of nothing still emits its padding, which
 	// reads as a stray blank line hanging under the error.
 	if opts.Result.IsError {
+		if !opts.ExpandedContent && meta.OldContent == "" && meta.NewContent == "" {
+			return renderTimelineErrorRow(sty, "Edit", file, toolErrorText(opts.Result), width)
+		}
 		errLine := toolErrorContent(sty, opts.Result, width)
 		if meta.OldContent == "" && meta.NewContent == "" {
 			return joinToolParts(header, errLine)
@@ -254,7 +260,8 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return strings.Join([]string{header, "", errLine, "", diff}, "\n")
 	}
 
-	diffBody, modeLabel := toolOutputDiffBody(sty, file, meta.OldContent, meta.NewContent, width, opts.ExpandedContent)
+	cardW := max(14, width-3)
+	diffBody, modeLabel := toolOutputDiffBody(sty, file, meta.OldContent, meta.NewContent, cardW, opts.ExpandedContent)
 
 	bg, hasBg := toolCardBg(sty)
 	addStyle := sty.Files.Additions
@@ -281,7 +288,7 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	} else {
 		badge = langMeta
 	}
-	return renderUnifiedToolCard(sty, opts.Status, "Edit", file, badge, diffBody, width)
+	return renderRailEmbeddedCard(sty, opts.Status, "Edit", file, badge, diffBody, width)
 }
 
 // -----------------------------------------------------------------------------

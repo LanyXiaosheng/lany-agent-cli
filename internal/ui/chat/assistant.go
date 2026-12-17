@@ -584,6 +584,13 @@ func (a *AssistantMessageItem) thinkingHashIncremental(thinking string) uint64 {
 // main content section. extra folds in the streaming-plan state so a
 // message flips between the plain, open-card, and closed-card renders
 // as the plan run progresses.
+// isIntermediateStep reports whether this assistant message is an intermediate
+// workstream step (narration preceding tool calls) rather than the final answer.
+func (a *AssistantMessageItem) isIntermediateStep() bool {
+	return len(a.message.ToolCalls()) > 0 ||
+		(a.message.IsFinished() && a.message.FinishReason() == message.FinishReasonToolUse)
+}
+
 func (a *AssistantMessageItem) contentKey() (uint64, uint64) {
 	var extra byte
 	if a.planStreaming() {
@@ -598,6 +605,9 @@ func (a *AssistantMessageItem) contentKey() (uint64, uint64) {
 		// outlive the failure and keep vouching for a summary that never
 		// landed.
 		extra |= 4
+	}
+	if a.isIntermediateStep() {
+		extra |= 8
 	}
 	return a.contentHashOf(a.message.Content().Text), uint64(extra)
 }
@@ -720,8 +730,51 @@ func (a *AssistantMessageItem) renderContent(width int) string {
 		// grow a border.
 		return a.renderPlanCardStreaming(plan.StripMarkers(text), width)
 	default:
-		return a.renderMarkdown(plan.StripMarkers(text), width)
+		stripped := plan.StripMarkers(text)
+		if a.isIntermediateStep() {
+			return a.renderIntermediateStepContent(stripped, width)
+		}
+		rendered := a.renderMarkdown(stripped, width)
+		if strings.TrimSpace(stripped) == "" || width < 12 {
+			return rendered
+		}
+		return a.renderFinalAnswerHeader(width) + "\n" + rendered
 	}
+}
+
+// renderIntermediateStepContent mounts intermediate agent narration on the
+// Aurora Timeline Rail ("│  <muted markdown>") so step-by-step chatter stays
+// clearly subordinate to the final answer.
+func (a *AssistantMessageItem) renderIntermediateStepContent(content string, width int) string {
+	innerW := max(10, width-3)
+	renderer := common.StepMarkdownRenderer(a.sty, innerW)
+	mu := common.LockMarkdownRenderer(renderer)
+	mu.Lock()
+	rendered, err := renderer.Render(content)
+	mu.Unlock()
+	if err != nil {
+		rendered = content
+	}
+	rendered = strings.TrimSpace(rendered)
+	if rendered == "" {
+		return ""
+	}
+	rail := timelineRailStyle(a.sty).Render("│") + "  "
+	return prefixLines(rendered, rail)
+}
+
+// renderFinalAnswerHeader draws a crisp 1-line "◆ Lany ──────────" divider that
+// visually closes any preceding timeline rail and announces the final response.
+func (a *AssistantMessageItem) renderFinalAnswerHeader(width int) string {
+	diamond := lipgloss.NewStyle().Foreground(a.sty.Tool.NameNormal.GetForeground()).Render("◆")
+	label := lipgloss.NewStyle().Foreground(a.sty.Sidebar.SessionTitle.GetForeground()).Bold(true).Render("Lany")
+	lead := diamond + " " + label
+	ruleW := width - lipgloss.Width(lead) - 1
+	if ruleW <= 2 {
+		return lead
+	}
+	rule := timelineRailStyle(a.sty).Render(strings.Repeat("─", ruleW))
+	return lead + " " + rule
 }
 
 // renderPlanCard renders the final plan message as a full-width bordered

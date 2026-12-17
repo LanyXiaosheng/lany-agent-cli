@@ -22,8 +22,10 @@ import (
 // padding. We also cap the width so text is readable to the maxTextWidth(120).
 const MessageLeftPaddingTotal = 2
 
-// maxTextWidth is the maximum width text messages can be
-const maxTextWidth = 120
+// maxTextWidth is the maximum width text messages can be. Raised to 168 so wide
+// terminals (up to ~200 cols with sidebar) align timeline rows, cards, and the
+// bottom editor on one consistent right edge without leaving a dead gutter.
+const maxTextWidth = 168
 
 // Identifiable is an interface for items that can provide a unique identifier.
 type Identifiable interface {
