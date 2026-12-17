@@ -826,7 +826,7 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Tool.IconError = base.Foreground(o.error).SetString(ToolError)
 	s.Tool.IconCancelled = muted.SetString(ToolPending)
 
-	s.Tool.NameNormal = base.Foreground(o.info)
+	s.Tool.NameNormal = base.Foreground(o.info).Bold(true)
 	s.Tool.NameNested = base.Foreground(o.info)
 
 	s.Tool.ParamMain = subtle
@@ -839,7 +839,10 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Tool.ContentCodeLine = base.Background(o.bgBase).PaddingLeft(2)
 	s.Tool.ContentCodeTruncation = muted.Background(o.bgBase).PaddingLeft(2)
 	s.Tool.ContentCodeBg = o.bgBase
-	s.Tool.Body = base.PaddingLeft(2)
+	s.Tool.Body = base.
+		Border(lipgloss.Border{Left: BorderThin}, false, false, false, true).
+		BorderForeground(o.separator).
+		PaddingLeft(1)
 
 	// Deprecated - kept for backward compatibility
 	s.Tool.ContentBg = muted.Background(o.bgLeastVisible)

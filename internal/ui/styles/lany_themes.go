@@ -83,6 +83,9 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#3B5278"))
 	s.Logo.VersionColor = lipgloss.Color("#7DD3FC")
 
+	// Give the action timeline rail a crisp, quiet aurora-slate hue.
+	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#334155"))
+
 	// Crisp code highlighting tuned for deep obsidian backgrounds.
 	if chroma := s.Markdown.CodeBlock.Chroma; chroma != nil {
 		chroma.Keyword.Color = hex(lipgloss.Color("#C084FC"))

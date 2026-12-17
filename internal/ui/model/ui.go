@@ -2149,24 +2149,24 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case uiFocusEditor:
 		// Textarea placeholder logic
 		if m.bangMode && m.privateBang {
-			m.textarea.Placeholder = "Run in a private terminal the agent can't see"
+			m.textarea.Placeholder = "在隐私终端中执行（输出不会发给模型）"
 		} else if m.bangMode {
-			m.textarea.Placeholder = "Run a shell command"
+			m.textarea.Placeholder = "输入要执行的 Shell 命令…"
 		} else if m.compactionVisible() {
-			m.textarea.Placeholder = "Hang on..."
+			m.textarea.Placeholder = "正在整理上下文，请稍候…"
 		} else if m.isAgentBusy() {
 			m.textarea.Placeholder = m.workingPlaceholder
 		} else if m.mode == uiInputModePlan {
-			m.textarea.Placeholder = "Let's plan"
+			m.textarea.Placeholder = "规划模式 · 一起梳理架构与实现方案…"
 		} else {
 			m.textarea.Placeholder = m.readyPlaceholder
 		}
 		if m.summarizingNote == "" && !m.bangMode && m.mode != uiInputModePlan {
 			switch m.permModeCached() {
 			case permission.PermissionModeYolo:
-				m.textarea.Placeholder = "Go crazy"
+				m.textarea.Placeholder = "YOLO 模式 · 放手去干，输入你的指令…"
 			case permission.PermissionModeSysadmin:
-				m.textarea.Placeholder = "Sysadmin mode!"
+				m.textarea.Placeholder = "超管模式 · 全权限放行，请谨慎操作…"
 			}
 		}
 	}
@@ -4822,7 +4822,7 @@ func (m *UI) ShortHelp() []key.Binding {
 	tab := k.Tab
 	commands := k.Commands
 	if m.focus == uiFocusEditor && m.textarea.Value() == "" {
-		commands.SetHelp("/ or ctrl+p", "commands")
+		commands.SetHelp("/ 或 ctrl+p", "命令")
 	}
 
 	switch m.state {
@@ -4832,9 +4832,9 @@ func (m *UI) ShortHelp() []key.Binding {
 		if m.isAgentBusy() {
 			cancelBinding := k.Chat.Cancel
 			if m.isCanceling {
-				cancelBinding.SetHelp("esc", "press again to cancel")
+				cancelBinding.SetHelp("esc", "再按一次中断")
 			} else if m.promptQueue.ServerQueued() {
-				cancelBinding.SetHelp("esc", "clear queue")
+				cancelBinding.SetHelp("esc", "清空队列")
 			}
 			binds = append(binds, cancelBinding)
 		}
@@ -4844,12 +4844,12 @@ func (m *UI) ShortHelp() []key.Binding {
 			// A docked terminal sits between the editor and the chat in the
 			// focus ring.
 			if m.activeTerminal != nil && !m.activeTerminal.fullscreen {
-				tab.SetHelp("tab", "focus terminal")
+				tab.SetHelp("tab", "聚焦终端")
 			} else {
-				tab.SetHelp("tab", "focus chat")
+				tab.SetHelp("tab", "聚焦对话")
 			}
 		default:
-			tab.SetHelp("tab", "focus editor")
+			tab.SetHelp("tab", "聚焦输入")
 		}
 
 		binds = append(
@@ -4951,12 +4951,12 @@ func (m *UI) FullHelp() [][]key.Binding {
 	var binds [][]key.Binding
 	k := &m.keyMap
 	help := k.Help
-	help.SetHelp("ctrl+g", "less")
+	help.SetHelp("ctrl+g", "收起")
 	hasAttachments := len(m.attachments.List()) > 0
 	hasSession := m.hasSession()
 	commands := k.Commands
 	if m.focus == uiFocusEditor && m.textarea.Value() == "" {
-		commands.SetHelp("/ or ctrl+p", "commands")
+		commands.SetHelp("/ 或 ctrl+p", "命令")
 	}
 
 	switch m.state {
@@ -4966,9 +4966,9 @@ func (m *UI) FullHelp() [][]key.Binding {
 		if m.isAgentBusy() {
 			cancelBinding := k.Chat.Cancel
 			if m.isCanceling {
-				cancelBinding.SetHelp("esc", "press again to cancel")
+				cancelBinding.SetHelp("esc", "再按一次中断")
 			} else if m.promptQueue.ServerQueued() {
-				cancelBinding.SetHelp("esc", "clear queue")
+				cancelBinding.SetHelp("esc", "清空队列")
 			}
 			binds = append(binds, []key.Binding{cancelBinding})
 		}
@@ -4977,9 +4977,9 @@ func (m *UI) FullHelp() [][]key.Binding {
 		tab := k.Tab
 		switch m.focus {
 		case uiFocusEditor:
-			tab.SetHelp("tab", "focus chat")
+			tab.SetHelp("tab", "聚焦对话")
 		default:
-			tab.SetHelp("tab", "focus editor")
+			tab.SetHelp("tab", "聚焦输入")
 		}
 
 		mainBinds = append(

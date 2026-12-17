@@ -22,7 +22,7 @@ func (m *UI) channelsInfo(items []channelStatusItem, width, maxItems int, isSect
 	}
 
 	if len(items) == 0 {
-		list := t.Resource.AdditionalText.Render("None")
+		list := t.Resource.AdditionalText.Render("未配置")
 		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, list))
 	}
 

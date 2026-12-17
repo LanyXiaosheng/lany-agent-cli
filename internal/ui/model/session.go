@@ -499,11 +499,11 @@ func (m *UI) handleFileEvent(file history.File) tea.Cmd {
 func (m *UI) filesInfo(cwd string, width, maxItems int, isSection bool) string {
 	t := m.com.Styles
 
-	title := t.Files.SectionTitle.Render(ansi.Truncate("Modified Files", width, "…"))
+	title := t.Files.SectionTitle.Render(ansi.Truncate("已修改文件", width, "…"))
 	if isSection {
-		title = common.Section(t, "Modified Files", width)
+		title = common.Section(t, "已修改文件", width)
 	}
-	list := t.Files.EmptyMessage.Render("None")
+	list := t.Files.EmptyMessage.Render("暂无")
 	var filesWithChanges []SessionFile
 	for _, f := range m.sessionFiles {
 		if f.Additions == 0 && f.Deletions == 0 {

@@ -18,7 +18,7 @@ func truncateRows(rows []string, maxItems, width int, hint lipgloss.Style) []str
 		return rows
 	}
 	remaining := len(rows) - (maxItems - 1)
-	text := fmt.Sprintf("…and %d more", remaining)
+	text := fmt.Sprintf("…还有 %d 项", remaining)
 	if ansi.StringWidth(text) > width {
 		text = ansi.Truncate(fmt.Sprintf("+%d", remaining), width, "")
 	}

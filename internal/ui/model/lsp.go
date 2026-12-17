@@ -122,11 +122,11 @@ func (m *UI) lspInfo(width, maxItems int, isSection bool) string {
 		}})
 	}
 
-	title := t.Resource.Heading.Render(ansi.Truncate("LSPs", width, "…"))
+	title := t.Resource.Heading.Render(ansi.Truncate(formatResourceHeading("LSP 服务", len(lsps)), width, "…"))
 	if isSection {
 		title = common.Section(t, title, width)
 	}
-	list := t.Resource.AdditionalText.Render("None")
+	list := t.Resource.AdditionalText.Render("未配置")
 	if len(lsps) > 0 {
 		list = lspList(t, lsps, width, maxItems)
 	}

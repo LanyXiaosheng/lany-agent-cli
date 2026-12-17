@@ -45,14 +45,14 @@ func cachedBuiltinSkills() []*skills.Skill {
 func (m *UI) skillsInfo(width, maxItems int, isSection bool) string {
 	t := m.com.Styles
 
-	title := t.Resource.Heading.Render(ansi.Truncate("Skills", width, "…"))
+	items := m.skillStatusItems()
+	title := t.Resource.Heading.Render(ansi.Truncate(formatResourceHeading("Skills", len(items)), width, "…"))
 	if isSection {
 		title = common.Section(t, title, width)
 	}
 
-	items := m.skillStatusItems()
 	if len(items) == 0 {
-		list := t.Resource.AdditionalText.Render("None")
+		list := t.Resource.AdditionalText.Render("未配置")
 		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, list))
 	}
 

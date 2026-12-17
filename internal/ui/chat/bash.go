@@ -479,9 +479,13 @@ func jobHeader(sty *styles.Styles, opts *ToolRenderOpts, action, shellID, descri
 	return prefix + " " + sty.Tool.JobDescription.Render(truncatedDesc) + took
 }
 
-// joinToolParts joins header and body with a blank line separator.
+// joinToolParts connects header and body directly so the vertical timeline rail
+// flows seamlessly down from the action node without a broken blank gap.
 func joinToolParts(header, body string) string {
-	return strings.Join([]string{header, "", body}, "\n")
+	if body == "" {
+		return header
+	}
+	return strings.Join([]string{header, body}, "\n")
 }
 
 // toolLiveOutputContent renders output streamed while a tool is still

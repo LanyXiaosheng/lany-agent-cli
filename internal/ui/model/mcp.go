@@ -175,11 +175,11 @@ func (m *UI) mcpInfo(width, maxItems int, isSection bool) string {
 		}
 	}
 
-	title := t.Resource.Heading.Render(ansi.Truncate("MCPs", width, "…"))
+	title := t.Resource.Heading.Render(ansi.Truncate(formatResourceHeading("MCP 服务", len(mcps)), width, "…"))
 	if isSection {
 		title = common.Section(t, title, width)
 	}
-	list := t.Resource.AdditionalText.Render("None")
+	list := t.Resource.AdditionalText.Render("未配置")
 	if len(mcps) > 0 {
 		list = mcpList(t, mcps, width, maxItems)
 	}

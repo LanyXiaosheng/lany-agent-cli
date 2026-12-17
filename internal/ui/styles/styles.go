@@ -51,9 +51,9 @@ const (
 	// as flicker).
 	CodespanPadding string = "\u00a0\ufe0e"
 
-	ToolPending string = "●"
-	ToolSuccess string = "✓"
-	ToolError   string = "×"
+	ToolPending string = "◇"
+	ToolSuccess string = "◆"
+	ToolError   string = "✕"
 
 	RadioOn  string = "◉"
 	RadioOff string = "○"
