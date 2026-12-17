@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
@@ -46,7 +47,7 @@ type BashToolRenderContext struct {
 
 // RenderTool implements the [ToolRenderer] interface.
 func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
-	cappedWidth := cappedMessageWidth(width)
+	cappedWidth := min(width, maxTextWidth)
 	if opts.IsStreamingInput() {
 		return truncateToWidth(pendingTool(sty, "Bash", opts.Anim, opts.Compact), cappedWidth)
 	}
@@ -70,12 +71,12 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return renderJobTool(sty, opts, cappedWidth, "Start", meta.ShellID, description, content)
 	}
 
-	cmd := params.Command
+	rawCmd := strings.ReplaceAll(params.Command, "\t", "    ")
+	rawCmd = common.StripBashDisplayPrefix(rawCmd, b.workingDir)
+	cmd := rawCmd
 	if opts.Compact {
 		cmd = singleLine(cmd)
 	}
-	cmd = strings.ReplaceAll(cmd, "\t", "    ")
-	cmd = common.StripBashDisplayPrefix(cmd, b.workingDir)
 	if highlighted, err := common.SyntaxHighlightLexerName(sty, cmd, "bash", nil); err == nil {
 		cmd = highlighted
 	}
@@ -86,6 +87,32 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	}
 	if params.RunInBackground {
 		options = append(options, "background", "true")
+	}
+
+	// Build a crisp single-card Bash header with right-aligned PASS / FAIL badge
+	// matching preview-main.svg. When collapsed and successful, return just the
+	// compact card (click or press Space to inspect full command & output).
+	if !opts.Compact && opts.HasResult() && !opts.Result.IsError && !opts.ExpandedContent {
+		bg, hasBg := toolCardBg(sty)
+		passStyle := lipgloss.NewStyle().Foreground(sty.Tool.IconSuccess.GetForeground()).Bold(true)
+		metaStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+		if hasBg {
+			passStyle = passStyle.Background(bg)
+			metaStyle = metaStyle.Background(bg)
+		}
+		badge := passStyle.Render("PASS")
+		if opts.Elapsed > 0 {
+			durStr := common.FormatDuration(opts.Elapsed)
+			if opts.Elapsed < time.Second {
+				durStr = fmt.Sprintf("%.2fs", opts.Elapsed.Seconds())
+			}
+			badge += metaStyle.Render(" · " + durStr)
+		}
+		lead := singleLine(rawCmd)
+		if d := strings.TrimSpace(params.Description); d != "" {
+			lead = singleLine(d)
+		}
+		return renderToolCardHeader(sty, opts.Status, "Bash", lead, badge, cappedWidth)
 	}
 
 	header := bashHeader(sty, opts, cappedWidth, params.Description, cmd, options)

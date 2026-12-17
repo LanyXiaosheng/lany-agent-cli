@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/message"
@@ -39,8 +40,12 @@ func TestViewToolCompactSummaryAndExpand(t *testing.T) {
 		ExpandedContent: false,
 	})
 	plainCollapsed := ansi.Strip(collapsed)
-	require.Equal(t, 1, strings.Count(plainCollapsed, "\n")+1, "collapsed View should be a single-line summary card")
-	require.Contains(t, plainCollapsed, "5 行 · 空格展开")
+	lines := strings.Split(plainCollapsed, "\n")
+	require.Len(t, lines, 3, "collapsed View should be a 3-row rounded card")
+	require.True(t, strings.HasPrefix(lines[0], "╭"))
+	require.Contains(t, lines[1], "✓ View")
+	require.Contains(t, lines[1], "5 行 · 空格展开")
+	require.True(t, strings.HasPrefix(lines[2], "╰"))
 
 	expanded := renderer.RenderTool(&sty, 80, &ToolRenderOpts{
 		Status: ToolStatusSuccess,
@@ -56,10 +61,10 @@ func TestViewToolCompactSummaryAndExpand(t *testing.T) {
 		ExpandedContent: true,
 	})
 	plainExpanded := ansi.Strip(expanded)
-	require.Greater(t, strings.Count(plainExpanded, "\n"), 2, "expanded View should render file lines")
+	require.Greater(t, strings.Count(plainExpanded, "\n"), 4, "expanded View should render file lines")
 }
 
-func TestEditToolHeaderBadge(t *testing.T) {
+func TestEditToolHeaderBadgeAndFramedDiff(t *testing.T) {
 	sty := styles.LanyAurora()
 	input, err := json.Marshal(tools.EditParams{
 		FilePath: "/tmp/example.go",
@@ -86,7 +91,39 @@ func TestEditToolHeaderBadge(t *testing.T) {
 			Metadata: string(meta),
 		},
 	})
-	firstLine := ansi.Strip(strings.Split(out, "\n")[0])
-	require.Contains(t, firstLine, "Edit")
-	require.Contains(t, firstLine, "+4 -1")
+	plain := ansi.Strip(out)
+	require.Contains(t, plain, "✓ Edit")
+	require.Contains(t, plain, "+4 -1")
+	require.Contains(t, plain, "diff ─")
+	require.Contains(t, plain, "Go · Unified Diff")
+	t.Logf("\n%s", plain)
+}
+
+func TestBashToolCompactPassCard(t *testing.T) {
+	sty := styles.LanyAurora()
+	input, err := json.Marshal(tools.BashParams{
+		Command:     "go test ./internal/httpx/...",
+		Description: "go test ./internal/httpx/...",
+	})
+	require.NoError(t, err)
+
+	renderer := &BashToolRenderContext{}
+	out := renderer.RenderTool(&sty, 80, &ToolRenderOpts{
+		Status:  ToolStatusSuccess,
+		Elapsed: 430 * time.Millisecond,
+		ToolCall: message.ToolCall{
+			Name:     tools.BashToolName,
+			Input:    string(input),
+			Finished: true,
+		},
+		Result: &message.ToolResult{
+			Content: "ok\nPASS",
+		},
+	})
+	plain := ansi.Strip(out)
+	lines := strings.Split(plain, "\n")
+	require.Len(t, lines, 3, "collapsed successful Bash should render as a compact 3-row rounded card")
+	require.Contains(t, lines[1], "✓ Bash")
+	require.Contains(t, lines[1], "PASS")
+	t.Logf("\n%s", plain)
 }

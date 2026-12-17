@@ -547,9 +547,11 @@ func fileList(t *styles.Styles, cwd string, filesWithChanges []SessionFile, widt
 		maxPathWidth := max(width-lipgloss.Width(suffix), 0)
 		filePath = ansi.Truncate(filePath, maxPathWidth, "…")
 
-		line := t.Files.Path.Render(filePath)
+		left := t.Files.Path.Render(filePath)
+		line := left
 		if extraContent != "" {
-			line = fmt.Sprintf("%s %s", line, extraContent)
+			gap := max(1, width-lipgloss.Width(left)-lipgloss.Width(extraContent))
+			line = left + strings.Repeat(" ", gap) + extraContent
 		}
 
 		renderedFiles = append(renderedFiles, line)

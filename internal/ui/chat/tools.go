@@ -1006,6 +1006,97 @@ func capLineWidths(s string, width int) string {
 	return strings.Join(lines, "\n")
 }
 
+// toolCardBg returns the elevated card surface color when background fills are active.
+func toolCardBg(sty *styles.Styles) (color.Color, bool) {
+	bg := sty.Tool.ContentLine.GetBackground()
+	if bg == nil {
+		return nil, false
+	}
+	if _, isNoColor := bg.(lipgloss.NoColor); isNoColor {
+		return nil, false
+	}
+	return bg, true
+}
+
+// toolCardBorderColor returns a crisp border hue matching the tool call status.
+func toolCardBorderColor(sty *styles.Styles, status ToolStatus) color.Color {
+	if status == ToolStatusError {
+		return sty.Tool.IconError.GetForeground()
+	}
+	if c := sty.Tool.Body.GetBorderLeftForeground(); c != nil {
+		if _, isNo := c.(lipgloss.NoColor); !isNo {
+			return c
+		}
+	}
+	return sty.Logo.FieldColor
+}
+
+// renderToolCardHeader renders a top-level tool action inside a sleek full-width
+// rounded-border card ("╭───╮ / │ ✓ Name  main   badge │ / ╰───╯"), matching
+// the preview-main.svg aesthetic while preserving ANSI colors in rightBadge.
+func renderToolCardHeader(sty *styles.Styles, status ToolStatus, name, mainText, rightBadge string, width int) string {
+	if width < 8 {
+		return toolHeaderPrefix(sty, status, name, nil) + mainText
+	}
+	borderColor := toolCardBorderColor(sty, status)
+	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
+
+	bg, hasBg := toolCardBg(sty)
+	makeSpan := func(s string) string {
+		if hasBg {
+			return lipgloss.NewStyle().Background(bg).Render(s)
+		}
+		return s
+	}
+
+	barIcon := toolIconStyled(sty, status, bg)
+	barNameStyle := sty.Tool.NameNormal
+	barParamStyle := sty.Tool.ParamMain
+	if hasBg {
+		barNameStyle = barNameStyle.Background(bg)
+		barParamStyle = barParamStyle.Background(bg)
+	}
+	barName := barNameStyle.Render(name)
+
+	// Inner content budget excludes "│ " (left) and " │" (right) = 4 cells.
+	innerWidth := width - 4
+	leftPrefix := barIcon + makeSpan(" ") + barName
+	leftPrefixW := lipgloss.Width(leftPrefix)
+
+	badgeW := lipgloss.Width(rightBadge)
+	if badgeW > 0 && leftPrefixW+badgeW+3 > innerWidth {
+		// Drop right badge on extremely narrow panes rather than mangling the card.
+		rightBadge, badgeW = "", 0
+	}
+
+	mainBudget := innerWidth - leftPrefixW
+	if badgeW > 0 {
+		mainBudget -= badgeW + 2
+	}
+	renderedMain := ""
+	if mainText != "" && mainBudget > 2 {
+		// Reserve 2 cells ("  ") between tool name and param text.
+		mainPlain := strings.ReplaceAll(strings.TrimSpace(ansi.Strip(mainText)), "\n", " ")
+		trunc := ansi.Truncate(mainPlain, mainBudget-2, "…")
+		renderedMain = makeSpan("  ") + barParamStyle.Render(trunc)
+	}
+
+	left := leftPrefix + renderedMain
+	leftW := lipgloss.Width(left)
+	gap := max(0, innerWidth-leftW-badgeW)
+	midContent := left + makeSpan(strings.Repeat(" ", gap)) + rightBadge
+	midContent = ansi.Truncate(midContent, innerWidth, "")
+	if w := lipgloss.Width(midContent); w < innerWidth {
+		midContent += makeSpan(strings.Repeat(" ", innerWidth-w))
+	}
+
+	horiz := strings.Repeat("─", width-2)
+	top := borderStyle.Render("╭" + horiz + "╮")
+	mid := borderStyle.Render("│") + makeSpan(" ") + midContent + makeSpan(" ") + borderStyle.Render("│")
+	bot := borderStyle.Render("╰" + horiz + "╯")
+	return top + "\n" + mid + "\n" + bot
+}
+
 // toolHeader builds the tool header line: "● ToolName params..."
 // When opts.ExpandedContent is true, long parameters wrap instead of truncating.
 func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, opts *ToolRenderOpts, params ...string) string {
@@ -1017,32 +1108,27 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 	}
 	// Show how long the call ran (or has been running), but only once it
 	// has taken long enough to matter; on quick tools it is noise.
+	var elapsedBadge string
 	if opts != nil && opts.Elapsed >= toolTimerThreshold {
-		pairs = append(slices.Clip(pairs), "took", common.FormatDuration(opts.Elapsed))
+		if opts == nil || !opts.Compact {
+			bg, hasBg := toolCardBg(sty)
+			st := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+			if hasBg {
+				st = st.Background(bg)
+			}
+			elapsedBadge = st.Render(common.FormatDuration(opts.Elapsed))
+		} else {
+			pairs = append(slices.Clip(pairs), "took", common.FormatDuration(opts.Elapsed))
+		}
 	}
 	prefix := toolHeaderPrefix(sty, status, name, opts)
 	prefixWidth := lipgloss.Width(prefix)
 	paramsStr := toolParamList(sty, main, pairs, max(0, width-prefixWidth-2), opts)
 
-	// Render top-level single-line tool headers inside a sleek elevated card bar
+	// Render top-level single-line tool headers inside a sleek rounded card bar
 	// so every agent action stands out cleanly from prose paragraphs.
-	if (opts == nil || !opts.Compact) && !strings.Contains(paramsStr, "\n") && width > 4 {
-		bg := sty.Tool.ContentLine.GetBackground()
-		if _, isNoColor := bg.(lipgloss.NoColor); bg != nil && !isNoColor {
-			barIcon := toolIconStyled(sty, status, bg)
-			barSpace := lipgloss.NewStyle().Background(bg).Render(" ")
-			barName := sty.Tool.NameNormal.Background(bg).Render(name)
-			barParams := ""
-			if paramsStr != "" {
-				barParams = lipgloss.NewStyle().Background(bg).Foreground(sty.Tool.ParamMain.GetForeground()).Render(ansi.Strip(paramsStr))
-			}
-			inner := barSpace + barIcon + barSpace + barName + barSpace + barParams
-			innerW := lipgloss.Width(inner)
-			if innerW < width {
-				inner += lipgloss.NewStyle().Background(bg).Render(strings.Repeat(" ", width-innerW))
-			}
-			return ansi.Truncate(inner, width, "")
-		}
+	if (opts == nil || !opts.Compact) && !strings.Contains(paramsStr, "\n") && width >= 10 {
+		return renderToolCardHeader(sty, status, name, paramsStr, elapsedBadge, width)
 	}
 
 	// When expanded, toolParamList may return multiple lines. Indent
@@ -1416,29 +1502,101 @@ func formatSize(bytes int) string {
 	}
 }
 
-// toolOutputDiffContent renders a diff between old and new content.
+// diffLanguageLabel returns a clean human-readable language badge for a diff header.
+func diffLanguageLabel(file string) string {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".go":
+		return "Go"
+	case ".ts", ".tsx":
+		return "TypeScript"
+	case ".js", ".jsx", ".mjs", ".cjs":
+		return "JavaScript"
+	case ".css", ".scss", ".less":
+		return "CSS"
+	case ".html", ".htm":
+		return "HTML"
+	case ".py":
+		return "Python"
+	case ".rs":
+		return "Rust"
+	case ".json", ".jsonc":
+		return "JSON"
+	case ".yaml", ".yml":
+		return "YAML"
+	case ".md":
+		return "Markdown"
+	case ".sh", ".zsh", ".bash":
+		return "Shell"
+	case ".sql":
+		return "SQL"
+	default:
+		return "Code"
+	}
+}
+
+// toolOutputDiffContent renders a diff inside a rounded-border code card
+// ("╭─ diff ─ file ──── Lang · Unified Diff ─╮ ... ╰───╯") matching preview-main.svg.
 func toolOutputDiffContent(sty *styles.Styles, file, oldContent, newContent string, width int, expanded bool) string {
-	bodyWidth := width - toolBodyLeftPaddingTotal
+	// Reserve 4 cells for the rounded card frame ("│ " + " │").
+	innerWidth := max(12, width-4)
 
 	formatter := common.DiffFormatter(sty).
 		Before(file, oldContent).
 		After(file, newContent).
-		Width(bodyWidth)
+		Width(innerWidth)
 
 	// Use split view for wide terminals.
+	modeLabel := "Unified Diff"
 	if width > maxTextWidth {
 		formatter = formatter.Split()
+		modeLabel = "Split Diff"
 	}
 
 	formatted, hidden := renderToolDiff(formatter, expanded)
 	if hidden > 0 {
 		truncMsg := sty.Tool.DiffTruncation.
-			Width(bodyWidth).
+			Width(innerWidth).
 			Render(fmt.Sprintf(assistantMessageTruncateFormat, hidden))
 		formatted = formatted + "\n" + truncMsg
 	}
 
-	return sty.Tool.Body.Render(formatted)
+	if width < 14 {
+		return sty.Tool.Body.Render(formatted)
+	}
+
+	borderColor := toolCardBorderColor(sty, ToolStatusSuccess)
+	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
+	titleStyle := lipgloss.NewStyle().Foreground(sty.Tool.ParamMain.GetForeground())
+	metaStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+
+	rightMeta := fmt.Sprintf(" %s · %s ", diffLanguageLabel(file), modeLabel)
+	rightMetaW := lipgloss.Width(rightMeta)
+	maxLeftW := max(8, width-4-rightMetaW-2)
+	leftTitle := " " + ansi.Truncate("diff ─ "+file, maxLeftW-2, "…") + " "
+	leftTitleW := lipgloss.Width(leftTitle)
+	midDashCount := max(1, width-2-leftTitleW-rightMetaW)
+	topBorder := borderStyle.Render("╭─") +
+		titleStyle.Render(leftTitle) +
+		borderStyle.Render(strings.Repeat("─", max(0, midDashCount-2))) +
+		metaStyle.Render(rightMeta) +
+		borderStyle.Render("─╮")
+	// Guard against tiny widths where topBorder could exceed width.
+	if lipgloss.Width(topBorder) > width {
+		topBorder = borderStyle.Render("╭" + strings.Repeat("─", width-2) + "╮")
+	}
+
+	diffLines := strings.Split(formatted, "\n")
+	framed := make([]string, 0, len(diffLines)+2)
+	framed = append(framed, topBorder)
+	for _, ln := range diffLines {
+		ln = ansi.Truncate(ln, innerWidth, "")
+		if w := lipgloss.Width(ln); w < innerWidth {
+			ln += strings.Repeat(" ", innerWidth-w)
+		}
+		framed = append(framed, borderStyle.Render("│")+" "+ln+" "+borderStyle.Render("│"))
+	}
+	framed = append(framed, borderStyle.Render("╰"+strings.Repeat("─", width-2)+"╯"))
+	return strings.Join(framed, "\n")
 }
 
 // renderToolDiff renders a diff and returns the rows to show and how many

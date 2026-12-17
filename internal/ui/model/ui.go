@@ -74,6 +74,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/ultraviolet/layout"
 	"github.com/charmbracelet/ultraviolet/screen"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/editor"
 	xstrings "github.com/charmbracelet/x/exp/strings"
 )
@@ -4556,7 +4557,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 				m.inlineCursor = m.activeInline.Draw(scr, layout.editor)
 			}
 		} else {
-			editor := uv.NewStyledString(m.renderEditorView(scr.Bounds().Dx()))
+			editor := uv.NewStyledString(m.renderEditorView(layout.editor.Dx()))
 			editor.Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
@@ -4583,11 +4584,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 				m.inlineCursor = m.activeInline.Draw(scr, layout.editor)
 			}
 		default:
-			editorWidth := scr.Bounds().Dx()
-			if !m.isCompact {
-				editorWidth -= layout.sidebar.Dx()
-			}
-			editor := uv.NewStyledString(m.renderEditorView(editorWidth))
+			editor := uv.NewStyledString(m.renderEditorView(layout.editor.Dx()))
 			editor.Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
@@ -4638,8 +4635,8 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 		if m.textarea.Focused() {
 			cur := m.textarea.Cursor()
-			cur.X++                            // Adjust for app margins
-			cur.Y += m.layout.editor.Min.Y + 1 // Offset for attachments row
+			cur.X += m.layout.editor.Min.X + 2 // App margin + rounded box left border ("│ ")
+			cur.Y += m.layout.editor.Min.Y + 1 // Offset for top border / attachments row
 			return cur
 		}
 	}
@@ -5312,7 +5309,7 @@ func (m *UI) updateSize() {
 
 	m.chat.SetSize(m.layout.main.Dx(), m.layout.main.Dy())
 	m.textarea.MaxHeight = TextareaMaxHeight
-	m.textarea.SetWidth(m.layout.editor.Dx())
+	m.textarea.SetWidth(max(10, m.layout.editor.Dx()-4))
 	if resizable, ok := m.activeInline.(dialog.ResizableInlineEditor); ok {
 		resizable.SetWidth(m.layout.editor.Dx())
 	}
@@ -5812,20 +5809,17 @@ func (m *UI) setEditorPrompt(mode permission.PermissionMode) {
 	}
 }
 
-// normalPromptFunc returns the normal editor prompt style ("> " on the
-// first line, "::: " on subsequent lines).
+// normalPromptFunc returns the clean editor prompt style ("  > " on the
+// first line, clean spaces on continuation lines inside the rounded box).
 func (m *UI) normalPromptFunc(info textarea.PromptInfo) string {
 	t := m.com.Styles
 	if info.LineNumber == 0 {
 		if info.Focused {
 			return t.Editor.PromptNormalIconFocused.Render()
 		}
-		return "::: "
+		return t.Editor.PromptNormalIconBlurred.Render()
 	}
-	if info.Focused {
-		return t.Editor.PromptNormalFocused.Render()
-	}
-	return t.Editor.PromptNormalBlurred.Render()
+	return "    "
 }
 
 // planPromptFunc marks planning with a badge beside the editor.
@@ -5837,27 +5831,20 @@ func (m *UI) planPromptFunc(info textarea.PromptInfo) string {
 		}
 		return t.Editor.PromptPlanIconBlurred.Render()
 	}
-	if info.Focused {
-		return t.Editor.PromptPlanDotsFocused.Render()
-	}
-	return t.Editor.PromptPlanDotsBlurred.Render()
+	return "    "
 }
 
 // yoloPromptFunc returns the yolo mode editor prompt style with warning icon
-// and colored dots.
+// on the first line and clean spaces on continuation lines.
 func (m *UI) yoloPromptFunc(info textarea.PromptInfo) string {
 	t := m.com.Styles
 	if info.LineNumber == 0 {
 		if info.Focused {
 			return t.Editor.PromptYoloIconFocused.Render()
-		} else {
-			return t.Editor.PromptYoloIconBlurred.Render()
 		}
+		return t.Editor.PromptYoloIconBlurred.Render()
 	}
-	if info.Focused {
-		return t.Editor.PromptYoloDotsFocused.Render()
-	}
-	return t.Editor.PromptYoloDotsBlurred.Render()
+	return "    "
 }
 
 // bangPromptFunc returns the bang mode editor prompt style with Turtle-colored
@@ -6326,33 +6313,65 @@ func (m *UI) randomizePlaceholders() {
 	m.readyPlaceholder = readyPlaceholders[rand.Intn(len(readyPlaceholders))]
 }
 
-// renderEditorView renders the editor view framed by sleek top/bottom focus
-// hairlines (or attachment chips on the top row when attachments are present).
+// renderEditorView renders the editor inside a rounded-border cockpit card
+// with embedded @file / /cmd / !bash shortcut pills matching preview-main.svg.
 func (m *UI) renderEditorView(width int) string {
 	t := m.com.Styles
-	ruleWidth := max(0, width-2)
-	topColor := t.Logo.FieldColor
-	if m.focus == uiFocusEditor {
-		topColor = t.Logo.TitleColorB
+	if width < 10 {
+		return strings.Join([]string{"", m.textarea.View(), ""}, "\n")
 	}
 
-	topRow := ""
+	borderColor := t.Logo.FieldColor
+	if m.focus == uiFocusEditor {
+		borderColor = t.Logo.TitleColorB
+	}
+	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
+
+	topRow := borderStyle.Render("╭" + strings.Repeat("─", width-2) + "╮")
 	if len(m.attachments.List()) > 0 {
 		topRow = m.attachments.Render(width)
-	} else if ruleWidth > 0 {
-		topRow = lipgloss.NewStyle().Foreground(topColor).PaddingLeft(1).Render(strings.Repeat("─", ruleWidth))
 	}
 
-	bottomRow := ""
-	if ruleWidth > 0 {
-		bottomRow = lipgloss.NewStyle().Foreground(t.Logo.FieldColor).PaddingLeft(1).Render(strings.Repeat("─", ruleWidth))
+	innerW := max(1, width-4)
+	taLines := strings.Split(m.textarea.View(), "\n")
+	framedBody := make([]string, len(taLines))
+	for i, ln := range taLines {
+		ln = ansi.Truncate(ln, innerW, "")
+		if w := lipgloss.Width(ln); w < innerW {
+			ln += strings.Repeat(" ", innerW-w)
+		}
+		framedBody[i] = borderStyle.Render("│") + " " + ln + " " + borderStyle.Render("│")
 	}
 
-	return strings.Join([]string{
-		topRow,
-		m.textarea.View(),
-		bottomRow,
-	}, "\n")
+	// Build bottom border with embedded shortcut pills ("@file  /cmd  !bash").
+	pillBg := t.Tool.ContentLine.GetBackground()
+	pillStyle := func(fg lipgloss.Style) lipgloss.Style {
+		st := lipgloss.NewStyle().Foreground(fg.GetForeground()).Padding(0, 1)
+		if _, isNo := pillBg.(lipgloss.NoColor); pillBg != nil && !isNo {
+			st = st.Background(pillBg)
+		}
+		return st
+	}
+	pills := pillStyle(t.Tool.NameNormal).Render("@file") +
+		borderStyle.Render("─") +
+		pillStyle(t.ModelInfo.Name).Render("/cmd") +
+		borderStyle.Render("─") +
+		pillStyle(t.Tool.IconSuccess).Render("!bash")
+	pillsW := lipgloss.Width(pills)
+
+	var bottomRow string
+	if width >= pillsW+8 {
+		rem := width - 4 - pillsW
+		bottomRow = borderStyle.Render("╰─") + pills + borderStyle.Render(strings.Repeat("─", rem)+"─╯")
+	} else {
+		bottomRow = borderStyle.Render("╰" + strings.Repeat("─", width-2) + "╯")
+	}
+
+	rows := make([]string, 0, len(framedBody)+2)
+	rows = append(rows, topRow)
+	rows = append(rows, framedBody...)
+	rows = append(rows, bottomRow)
+	return strings.Join(rows, "\n")
 }
 
 // cacheSidebarLogo renders and caches the sidebar logo at the specified width.

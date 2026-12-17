@@ -3,15 +3,14 @@ package chat
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // -----------------------------------------------------------------------------
@@ -40,7 +39,7 @@ type ViewToolRenderContext struct{}
 
 // RenderTool implements the [ToolRenderer] interface.
 func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
-	cappedWidth := cappedMessageWidth(width)
+	cappedWidth := min(width, maxTextWidth)
 	if opts.IsStreamingInput() {
 		return pendingTool(sty, "View", opts.Anim, opts.Compact)
 	}
@@ -99,19 +98,15 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	// doesn't flood the chat stream; clicking or pressing Space expands the code.
 	if !opts.ExpandedContent {
 		lineCount := strings.Count(content, "\n") + 1
-		badge := fmt.Sprintf("%d 行 · 空格展开", lineCount)
-		badgeW := lipgloss.Width(badge)
-		avail := max(0, cappedWidth-9)
-		summaryParams := slices.Clone(toolParams)
-		if len(summaryParams) == 1 && avail > badgeW+6 {
-			shortFile := ansi.Truncate(file, avail-badgeW-2, "…")
-			gap := max(2, avail-lipgloss.Width(shortFile)-badgeW)
-			summaryParams[0] = shortFile + strings.Repeat(" ", gap) + badge
-		} else {
-			shortFile := ansi.Truncate(file, max(10, avail-badgeW-5), "…")
-			summaryParams[0] = fmt.Sprintf("%s  ·  %s", shortFile, badge)
+		badgeText := fmt.Sprintf("%d 行 · 空格展开", lineCount)
+		if opts.Elapsed >= toolTimerThreshold {
+			badgeText = fmt.Sprintf("%d 行 · %s", lineCount, common.FormatDuration(opts.Elapsed))
 		}
-		return toolHeader(sty, opts.Status, "View", cappedWidth, opts, summaryParams...)
+		badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+		if bg, hasBg := toolCardBg(sty); hasBg {
+			badgeStyle = badgeStyle.Background(bg)
+		}
+		return renderToolCardHeader(sty, opts.Status, "View", file, badgeStyle.Render(badgeText), cappedWidth)
 	}
 
 	// Render code content with syntax highlighting when expanded.
@@ -261,21 +256,24 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	}
 
 	if meta.Additions > 0 || meta.Removals > 0 {
+		bg, hasBg := toolCardBg(sty)
+		addStyle := sty.Files.Additions
+		delStyle := sty.Files.Deletions
+		space := " "
+		if hasBg {
+			addStyle = addStyle.Background(bg)
+			delStyle = delStyle.Background(bg)
+			space = lipgloss.NewStyle().Background(bg).Render(" ")
+		}
 		var statParts []string
 		if meta.Additions > 0 {
-			statParts = append(statParts, fmt.Sprintf("+%d", meta.Additions))
+			statParts = append(statParts, addStyle.Render(fmt.Sprintf("+%d", meta.Additions)))
 		}
 		if meta.Removals > 0 {
-			statParts = append(statParts, fmt.Sprintf("-%d", meta.Removals))
+			statParts = append(statParts, delStyle.Render(fmt.Sprintf("-%d", meta.Removals)))
 		}
-		badge := strings.Join(statParts, " ")
-		badgeW := lipgloss.Width(badge)
-		avail := max(0, width-9)
-		if avail > badgeW+6 {
-			shortFile := ansi.Truncate(file, avail-badgeW-2, "…")
-			gap := max(2, avail-lipgloss.Width(shortFile)-badgeW)
-			header = toolHeader(sty, opts.Status, "Edit", width, opts, shortFile+strings.Repeat(" ", gap)+badge)
-		}
+		badge := strings.Join(statParts, space)
+		header = renderToolCardHeader(sty, opts.Status, "Edit", file, badge, width)
 	}
 
 	return joinToolParts(header, diff)

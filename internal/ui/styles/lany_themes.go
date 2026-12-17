@@ -83,8 +83,40 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#3B5278"))
 	s.Logo.VersionColor = lipgloss.Color("#7DD3FC")
 
-	// Give the action timeline rail a crisp, quiet aurora-slate hue.
+	// High-contrast sidebar hierarchy matching preview-main.svg.
+	s.Sidebar.SessionTitle = s.Sidebar.SessionTitle.Foreground(lipgloss.Color("#F8FAFC")).Bold(true)
+	s.Sidebar.WorkingDir = s.Sidebar.WorkingDir.Foreground(lipgloss.Color("#94A3B8"))
+
+	// Model card hierarchy: violet model name, cyan reasoning, bold white %, emerald cost.
+	s.ModelInfo.Icon = s.ModelInfo.Icon.Foreground(lipgloss.Color("#C084FC"))
+	s.ModelInfo.Name = s.ModelInfo.Name.Foreground(lipgloss.Color("#C084FC")).Bold(true)
+	s.ModelInfo.Provider = s.ModelInfo.Provider.Foreground(lipgloss.Color("#CBD5E1"))
+	s.ModelInfo.ProviderFallback = s.ModelInfo.ProviderFallback.Foreground(lipgloss.Color("#CBD5E1"))
+	s.ModelInfo.Reasoning = s.ModelInfo.Reasoning.Foreground(lipgloss.Color("#38BDF8"))
+	s.ModelInfo.TokenPercentage = s.ModelInfo.TokenPercentage.Foreground(lipgloss.Color("#F8FAFC")).Bold(true)
+	s.ModelInfo.TokenCount = s.ModelInfo.TokenCount.Foreground(lipgloss.Color("#94A3B8"))
+	s.ModelInfo.Cost = s.ModelInfo.Cost.Foreground(lipgloss.Color("#34D399"))
+
+	// Section headings & list items: crisp readable contrast on dark obsidian.
+	s.Section.Title = s.Section.Title.Foreground(lipgloss.Color("#CBD5E1")).Bold(true)
+	s.Section.Line = s.Section.Line.Foreground(lipgloss.Color("#242E3F"))
+	s.Resource.Heading = s.Resource.Heading.Foreground(lipgloss.Color("#CBD5E1")).Bold(true)
+	s.Resource.Name = s.Resource.Name.Foreground(lipgloss.Color("#E6EDF3"))
+	s.Resource.DefaultTitleFg = lipgloss.Color("#E6EDF3")
+	s.Resource.DefaultDescFg = lipgloss.Color("#94A3B8")
+	s.Resource.CapabilityCount = s.Resource.CapabilityCount.Foreground(lipgloss.Color("#94A3B8"))
+	s.Resource.AdditionalText = s.Resource.AdditionalText.Foreground(lipgloss.Color("#64748B"))
+	s.Files.SectionTitle = s.Files.SectionTitle.Foreground(lipgloss.Color("#CBD5E1")).Bold(true)
+	s.Files.Path = s.Files.Path.Foreground(lipgloss.Color("#E6EDF3"))
+	s.Files.EmptyMessage = s.Files.EmptyMessage.Foreground(lipgloss.Color("#64748B"))
+
+	// Tool headers & user message accents.
+	s.Tool.NameNormal = s.Tool.NameNormal.Foreground(lipgloss.Color("#38BDF8")).Bold(true)
+	s.Tool.ParamMain = s.Tool.ParamMain.Foreground(lipgloss.Color("#CBD5E1"))
+	s.Tool.Description = s.Tool.Description.Foreground(lipgloss.Color("#E6EDF3"))
 	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#334155"))
+	s.Messages.UserBlurred = s.Messages.UserBlurred.Foreground(lipgloss.Color("#38BDF8"))
+	s.Messages.UserFocused = s.Messages.UserFocused.Foreground(lipgloss.Color("#C084FC"))
 
 	// Crisp code highlighting tuned for deep obsidian backgrounds.
 	if chroma := s.Markdown.CodeBlock.Chroma; chroma != nil {

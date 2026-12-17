@@ -900,6 +900,35 @@ func (a *AssistantMessageItem) cachedError(width int) string {
 // ThinkingBox style is applied on top of the (already-windowed)
 // lines so the visual box matches what the user sees today.
 func (a *AssistantMessageItem) renderThinking(thinking string, width int) string {
+	thinkingDone := !a.message.HasReasoningAwaitingAnswer() || len(a.message.ToolCalls()) > 0
+
+	// When thinking is finished and collapsed, show a sleek single-line summary
+	// strip ("✦ 深度思考 · 2.1s — preview...") matching preview-main.svg.
+	// Clicking or pressing Space expands it to the full thinking box.
+	if a.thinkingViewMode == thinkingCollapsed && thinkingDone {
+		star := lipgloss.NewStyle().Foreground(a.sty.ModelInfo.Icon.GetForeground()).Render("✦")
+		labelText := "深度思考"
+		if d := a.message.ThinkingDuration(); d > 0 {
+			labelText = fmt.Sprintf("深度思考 · %s", common.FormatDuration(d))
+		}
+		label := a.sty.Messages.ThinkingFooterTitle.Render(labelText)
+		prefix := star + " " + label
+
+		previewRaw := strings.Join(strings.Fields(strings.ReplaceAll(thinking, "\n", " ")), " ")
+		if previewRaw != "" {
+			sep := a.sty.Messages.ThinkingTruncationHint.Render(" — ")
+			avail := width - lipgloss.Width(prefix) - lipgloss.Width(sep)
+			if avail > 6 {
+				preview := ansi.Truncate(previewRaw, avail, "…")
+				line := prefix + sep + a.sty.Messages.ThinkingTruncationHint.Italic(true).Render(preview)
+				a.thinkingBoxHeight = 1
+				return line
+			}
+		}
+		a.thinkingBoxHeight = 1
+		return ansi.Truncate(prefix, width, "…")
+	}
+
 	renderer := common.QuietMarkdownRenderer(a.sty, width)
 	rendered := a.streamingThinking.Render(thinking, width, renderer)
 	rendered = strings.TrimSpace(rendered)
@@ -917,9 +946,10 @@ func (a *AssistantMessageItem) renderThinking(thinking string, width int) string
 	switch a.thinkingViewMode {
 	case thinkingCollapsed:
 		totalLines = renderedLines
-		// Avoid hiding a single line; showing it beats the hint.
-		if totalLines > maxCollapsedThinkingHeight+1 {
-			tail, hidden := tailLines(rendered, maxCollapsedThinkingHeight, totalLines)
+		// Keep active streaming thinking compact so it doesn't dominate the viewport.
+		const liveCollapsedHeight = 4
+		if totalLines > liveCollapsedHeight+1 {
+			tail, hidden := tailLines(rendered, liveCollapsedHeight, totalLines)
 			hint := a.sty.Messages.ThinkingTruncationHint.Render(
 				fmt.Sprintf(assistantMessageTruncateFormat, hidden),
 			)
@@ -948,11 +978,11 @@ func (a *AssistantMessageItem) renderThinking(thinking string, width int) string
 
 	var footer string
 	// if thinking is done add the thought for footer
-	if !a.message.HasReasoningAwaitingAnswer() || len(a.message.ToolCalls()) > 0 {
+	if thinkingDone {
 		duration := a.message.ThinkingDuration()
 		if duration.String() != "0s" {
-			footer = a.sty.Messages.ThinkingFooterTitle.Render("Thought for ") +
-				a.sty.Messages.ThinkingFooterDuration.Render(duration.String())
+			footer = a.sty.Messages.ThinkingFooterTitle.Render("✦ 已思考 ") +
+				a.sty.Messages.ThinkingFooterDuration.Render(common.FormatDuration(duration))
 		}
 	}
 

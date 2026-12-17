@@ -30,11 +30,16 @@ func PrettyPath(t *styles.Styles, path string, width int) string {
 func PrettyPathWithBranch(t *styles.Styles, path, branch string, width int) string {
 	formatted := home.Short(path)
 	if branch != "" {
-		branchLine := t.Sidebar.WorkingDir.Width(width).Render(branch)
-		pathLine := t.Sidebar.WorkingDir.Width(width).Render(formatted)
+		branchText := branch
+		if !strings.HasPrefix(branchText, "⎇") && !strings.HasPrefix(branchText, "") {
+			branchText = "⎇ " + branchText
+		}
+		branchStyle := lipgloss.NewStyle().Foreground(t.Tool.IconSuccess.GetForeground()).Width(width)
+		branchLine := branchStyle.Render(ansi.Truncate(branchText, width, "…"))
+		pathLine := t.Sidebar.WorkingDir.Width(width).Render(ansi.Truncate(formatted, width, "…"))
 		return branchLine + "\n" + pathLine
 	}
-	return t.Sidebar.WorkingDir.Width(width).Render(formatted)
+	return t.Sidebar.WorkingDir.Width(width).Render(ansi.Truncate(formatted, width, "…"))
 }
 
 // PrettyPathInline formats a file path with an optional git branch on the same
@@ -102,7 +107,7 @@ func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, 
 	if context != nil {
 		formattedInfo := formatTokensAndCost(t, context.ContextUsed, context.ModelContext, context.Cost, context.EstimatedUsage)
 		parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(formattedInfo))
-		if bar := formatContextBar(t, context.ContextUsed, context.ModelContext, min(24, max(8, width-4))); bar != "" {
+		if bar := formatContextBar(t, context.ContextUsed, context.ModelContext, min(28, max(8, width-2))); bar != "" {
 			parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(bar))
 		}
 	}
@@ -273,19 +278,20 @@ func Status(t *styles.Styles, opts StatusOpts, width int) string {
 		}
 	}
 
-	var content []string
+	var leftParts []string
 	if icon != "" {
-		content = append(content, icon)
+		leftParts = append(leftParts, icon)
 	}
-	content = append(content, title)
+	leftParts = append(leftParts, title)
 	if description != "" {
-		content = append(content, description)
+		leftParts = append(leftParts, description)
 	}
-	if extra != "" {
-		content = append(content, extra)
+	left := strings.Join(leftParts, " ")
+	if extra == "" {
+		return left
 	}
-
-	return strings.Join(content, " ")
+	gap := max(1, width-lipgloss.Width(left)-lipgloss.Width(extra))
+	return left + strings.Repeat(" ", gap) + extra
 }
 
 // Section renders a section header with a title and a horizontal line filling

@@ -52,7 +52,7 @@ const (
 	CodespanPadding string = "\u00a0\ufe0e"
 
 	ToolPending string = "◇"
-	ToolSuccess string = "◆"
+	ToolSuccess string = "✓"
 	ToolError   string = "✕"
 
 	RadioOn  string = "◉"

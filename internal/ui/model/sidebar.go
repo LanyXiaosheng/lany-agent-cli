@@ -112,7 +112,7 @@ func (m *UI) updateSidebarScrollState() {
 		return
 	}
 
-	const logoHeightBreakpoint = 30
+	const logoHeightBreakpoint = 22
 
 	t := m.com.Styles
 	width := m.layout.sidebar.Dx()
@@ -148,13 +148,14 @@ func (m *UI) updateSidebarScrollState() {
 	// Build the scrollable content. The subagent section renders empty
 	// until something is dispatched, so it takes no space in a session
 	// that never uses them.
+	divider := t.Section.Line.Render(strings.Repeat(styles.SectionSeparator, contentWidth))
 	sections := []string{
+		divider,
 		title,
-		"",
 		cwd,
 		"",
 		m.modelInfo(contentWidth),
-		"",
+		divider,
 	}
 	subAgents := m.subAgentStatuses()
 	if subAgentSection := m.subAgentsInfo(subAgents, contentWidth, len(subAgents), true); subAgentSection != "" {

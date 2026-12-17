@@ -128,6 +128,17 @@ func (m *UserMessageItem) RawRender(width int) string {
 		}
 	}
 
+	// Present user prompts on a subtle elevated dark card matching the cockpit layout.
+	if bg, ok := toolCardBg(m.sty); ok && content != "" && cappedWidth > 4 {
+		cardLine := lipgloss.NewStyle().Background(bg).Width(cappedWidth).PaddingLeft(1).PaddingRight(1)
+		rawLines := strings.Split(content, "\n")
+		styled := make([]string, len(rawLines))
+		for i, ln := range rawLines {
+			styled[i] = cardLine.Render(ln)
+		}
+		content = strings.Join(styled, "\n")
+	}
+
 	height = lipgloss.Height(content)
 	m.setCachedRender(content, cappedWidth, height)
 	m.links.index(content)
