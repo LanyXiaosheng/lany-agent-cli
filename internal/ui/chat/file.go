@@ -240,8 +240,6 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return joinToolParts(header, body)
 	}
 
-	diff := toolOutputDiffContent(sty, file, meta.OldContent, meta.NewContent, width, opts.ExpandedContent)
-
 	// On error (e.g. denied permission), show the error above the diff. An
 	// edit can also fail before there is any diff to show — refusing to touch
 	// a file that was never read, for one — and then the metadata carries no
@@ -252,31 +250,38 @@ func (e *EditToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		if meta.OldContent == "" && meta.NewContent == "" {
 			return joinToolParts(header, errLine)
 		}
+		diff := toolOutputDiffContent(sty, file, meta.OldContent, meta.NewContent, width, opts.ExpandedContent)
 		return strings.Join([]string{header, "", errLine, "", diff}, "\n")
 	}
 
-	if meta.Additions > 0 || meta.Removals > 0 {
-		bg, hasBg := toolCardBg(sty)
-		addStyle := sty.Files.Additions
-		delStyle := sty.Files.Deletions
-		space := " "
-		if hasBg {
-			addStyle = addStyle.Background(bg)
-			delStyle = delStyle.Background(bg)
-			space = lipgloss.NewStyle().Background(bg).Render(" ")
-		}
-		var statParts []string
-		if meta.Additions > 0 {
-			statParts = append(statParts, addStyle.Render(fmt.Sprintf("+%d", meta.Additions)))
-		}
-		if meta.Removals > 0 {
-			statParts = append(statParts, delStyle.Render(fmt.Sprintf("-%d", meta.Removals)))
-		}
-		badge := strings.Join(statParts, space)
-		header = renderToolCardHeader(sty, opts.Status, "Edit", file, badge, width)
-	}
+	diffBody, modeLabel := toolOutputDiffBody(sty, file, meta.OldContent, meta.NewContent, width, opts.ExpandedContent)
 
-	return joinToolParts(header, diff)
+	bg, hasBg := toolCardBg(sty)
+	addStyle := sty.Files.Additions
+	delStyle := sty.Files.Deletions
+	metaStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+	space := " "
+	if hasBg {
+		addStyle = addStyle.Background(bg)
+		delStyle = delStyle.Background(bg)
+		metaStyle = metaStyle.Background(bg)
+		space = lipgloss.NewStyle().Background(bg).Render(" ")
+	}
+	var statParts []string
+	if meta.Additions > 0 {
+		statParts = append(statParts, addStyle.Render(fmt.Sprintf("+%d", meta.Additions)))
+	}
+	if meta.Removals > 0 {
+		statParts = append(statParts, delStyle.Render(fmt.Sprintf("-%d", meta.Removals)))
+	}
+	langMeta := metaStyle.Render(fmt.Sprintf("%s · %s", diffLanguageLabel(file), modeLabel))
+	var badge string
+	if len(statParts) > 0 {
+		badge = strings.Join(statParts, space) + metaStyle.Render(" · ") + langMeta
+	} else {
+		badge = langMeta
+	}
+	return renderUnifiedToolCard(sty, opts.Status, "Edit", file, badge, diffBody, width)
 }
 
 // -----------------------------------------------------------------------------

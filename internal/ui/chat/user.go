@@ -106,7 +106,10 @@ func (m *UserMessageItem) RawRender(width int) string {
 		return m.renderHighlighted(content, cappedWidth, height)
 	}
 
-	renderer := common.UserMarkdownRenderer(m.sty, cappedWidth)
+	// Render user prompt inside a clean rounded aurora card (no background fill
+	// over glamour's ANSI resets, eliminating broken trailing background patches).
+	innerWidth := max(10, cappedWidth-7) // "│ ›  " (5) + " │" (2)
+	renderer := common.UserMarkdownRenderer(m.sty, innerWidth)
 	mu := common.LockMarkdownRenderer(renderer)
 
 	mu.Lock()
@@ -116,11 +119,11 @@ func (m *UserMessageItem) RawRender(width int) string {
 	if err != nil {
 		content = msgContent
 	} else {
-		content = strings.TrimSuffix(result, "\n")
+		content = strings.TrimSpace(result)
 	}
 
 	if len(m.message.BinaryContent()) > 0 {
-		attachmentsStr := m.renderAttachments(cappedWidth)
+		attachmentsStr := m.renderAttachments(innerWidth)
 		if content == "" {
 			content = attachmentsStr
 		} else {
@@ -128,15 +131,29 @@ func (m *UserMessageItem) RawRender(width int) string {
 		}
 	}
 
-	// Present user prompts on a subtle elevated dark card matching the cockpit layout.
-	if bg, ok := toolCardBg(m.sty); ok && content != "" && cappedWidth > 4 {
-		cardLine := lipgloss.NewStyle().Background(bg).Width(cappedWidth).PaddingLeft(1).PaddingRight(1)
+	if content != "" && cappedWidth >= 12 {
+		borderStyle := lipgloss.NewStyle().Foreground(m.sty.Logo.FieldColor)
+		promptAccent := lipgloss.NewStyle().Foreground(m.sty.Tool.NameNormal.GetForeground()).Bold(true).Render("›")
+		textStyle := lipgloss.NewStyle().Foreground(m.sty.Sidebar.SessionTitle.GetForeground())
+
 		rawLines := strings.Split(content, "\n")
-		styled := make([]string, len(rawLines))
+		framed := make([]string, 0, len(rawLines)+2)
+		framed = append(framed, borderStyle.Render("╭"+strings.Repeat("─", cappedWidth-2)+"╮"))
 		for i, ln := range rawLines {
-			styled[i] = cardLine.Render(ln)
+			lead := "   "
+			if i == 0 {
+				lead = promptAccent + "  "
+			}
+			ln = strings.TrimRight(ln, " ")
+			ln = ansi.Truncate(ln, innerWidth, "")
+			if ln == ansi.Strip(ln) {
+				ln = textStyle.Render(ln)
+			}
+			pad := max(0, innerWidth-lipgloss.Width(ln))
+			framed = append(framed, borderStyle.Render("│")+" "+lead+ln+strings.Repeat(" ", pad)+" "+borderStyle.Render("│"))
 		}
-		content = strings.Join(styled, "\n")
+		framed = append(framed, borderStyle.Render("╰"+strings.Repeat("─", cappedWidth-2)+"╯"))
+		content = strings.Join(framed, "\n")
 	}
 
 	height = lipgloss.Height(content)

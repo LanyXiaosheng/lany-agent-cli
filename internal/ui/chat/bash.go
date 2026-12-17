@@ -506,11 +506,56 @@ func jobHeader(sty *styles.Styles, opts *ToolRenderOpts, action, shellID, descri
 	return prefix + " " + sty.Tool.JobDescription.Render(truncatedDesc) + took
 }
 
-// joinToolParts connects header and body directly so the vertical timeline rail
-// flows seamlessly down from the action node without a broken blank gap.
+// joinToolParts fuses a rounded tool header card with its body into ONE unified
+// rounded container ("╭───╮ / │ header │ / ├───┤ / │ body │ / ╰───╯") so no
+// tool ever leaves a detached output slab hanging below a closed header card.
 func joinToolParts(header, body string) string {
 	if body == "" {
 		return header
+	}
+	hLines := strings.Split(header, "\n")
+	if len(hLines) == 3 {
+		topPlain := ansi.Strip(hLines[0])
+		botPlain := ansi.Strip(hLines[2])
+		if strings.HasPrefix(topPlain, "╭") && strings.HasPrefix(botPlain, "╰") && !strings.HasPrefix(ansi.Strip(body), "╭") {
+			cardW := lipgloss.Width(hLines[0])
+			if cardW >= 8 {
+				// Reuse the exact ANSI border styling from the header's own top/bottom border.
+				midSep := strings.Replace(strings.Replace(hLines[2], "╰", "├", 1), "╯", "┤", 1)
+				// Extract left/right colored vertical bar from header's middle line.
+				// Header middle starts with border("│") and ends with border("│").
+				leftBar, rightBar := "│", "│"
+				if idx := strings.Index(hLines[1], "│"); idx >= 0 {
+					leftBar = hLines[1][:idx+len("│")] + "\x1b[0m"
+					if rIdx := strings.LastIndex(hLines[1], "│"); rIdx > idx {
+						// Find last escape sequence before the closing │, if any.
+						seg := hLines[1][:rIdx]
+						if esc := strings.LastIndex(seg, "\x1b["); esc >= 0 {
+							rightBar = hLines[1][esc:]
+						}
+					}
+				}
+				innerW := cardW - 2
+				bLines := strings.Split(body, "\n")
+				out := make([]string, 0, len(bLines)+4)
+				out = append(out, hLines[0], hLines[1], midSep)
+				for _, ln := range bLines {
+					// Strip legacy left timeline rail ("│ ") if body was wrapped in sty.Tool.Body.
+					if plain := ansi.Strip(ln); strings.HasPrefix(plain, "│ ") {
+						ln = ansi.Cut(ln, 2, lipgloss.Width(ln))
+					} else if strings.HasPrefix(plain, "│") {
+						ln = ansi.Cut(ln, 1, lipgloss.Width(ln))
+					}
+					ln = ansi.Truncate(ln, innerW, "")
+					if w := lipgloss.Width(ln); w < innerW {
+						ln += strings.Repeat(" ", innerW-w)
+					}
+					out = append(out, leftBar+ln+rightBar)
+				}
+				out = append(out, hLines[2])
+				return strings.Join(out, "\n")
+			}
+		}
 	}
 	return strings.Join([]string{header, body}, "\n")
 }

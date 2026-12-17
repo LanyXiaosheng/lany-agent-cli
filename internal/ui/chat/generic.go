@@ -2,8 +2,10 @@ package chat
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
@@ -49,7 +51,7 @@ func customToolHeader(call message.ToolCall) (title, summary string, ok bool) {
 
 // RenderTool implements the [ToolRenderer] interface.
 func (g *GenericToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
-	cappedWidth := cappedMessageWidth(width)
+	cappedWidth := min(width, maxTextWidth)
 	name := humanizedToolName(opts.ToolCall.Name)
 	title, summary, custom := customToolHeader(opts.ToolCall)
 	if custom && title != "" {
@@ -89,13 +91,31 @@ func (g *GenericToolRenderContext) RenderTool(sty *styles.Styles, width int, opt
 		return header
 	}
 
-	bodyWidth := cappedWidth - toolBodyLeftPaddingTotal
-
 	if opts.Result.Data != "" && strings.HasPrefix(opts.Result.MIMEType, "image/") {
-		body := sty.Tool.Body.Render(toolOutputImageContent(sty, opts.Result.Data, opts.Result.MIMEType))
+		body := toolOutputImageContent(sty, opts.Result.Data, opts.Result.MIMEType)
 		return joinToolParts(header, body)
 	}
 
-	body := renderToolResultTextContent(sty, opts.Result.Content, toolResultContentWidths{Body: bodyWidth, Diff: cappedWidth}, opts.ExpandedContent)
-	return joinToolParts(header, body)
+	// Keep long generic/MCP tool results collapsed into a crisp summary card by
+	// default (click or press Space to expand inside a unified rounded card).
+	lineCount := strings.Count(opts.Result.Content, "\n") + 1
+	if !opts.ExpandedContent && !opts.Result.IsError && lineCount > 3 {
+		badgeStyle := lipgloss.NewStyle().Foreground(sty.Resource.DefaultDescFg)
+		if bg, hasBg := toolCardBg(sty); hasBg {
+			badgeStyle = badgeStyle.Background(bg)
+		}
+		mainParam := ""
+		if len(toolParams) > 0 {
+			mainParam = toolParams[0]
+		}
+		return renderToolCardHeader(sty, opts.Status, name, mainParam, badgeStyle.Render(fmt.Sprintf("%d 行 · 空格展开", lineCount)), cappedWidth)
+	}
+
+	bodyInnerWidth := max(10, cappedWidth-2)
+	body := toolOutputPlainContent(sty, opts.Result.Content, bodyInnerWidth, opts.ExpandedContent)
+	mainParam := ""
+	if len(toolParams) > 0 {
+		mainParam = toolParams[0]
+	}
+	return renderUnifiedToolCard(sty, opts.Status, name, mainParam, "", body, cappedWidth)
 }

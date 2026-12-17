@@ -110,13 +110,32 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Files.Path = s.Files.Path.Foreground(lipgloss.Color("#E6EDF3"))
 	s.Files.EmptyMessage = s.Files.EmptyMessage.Foreground(lipgloss.Color("#64748B"))
 
-	// Tool headers & user message accents.
+	// Tool headers & unified calm message gutters.
 	s.Tool.NameNormal = s.Tool.NameNormal.Foreground(lipgloss.Color("#38BDF8")).Bold(true)
 	s.Tool.ParamMain = s.Tool.ParamMain.Foreground(lipgloss.Color("#CBD5E1"))
 	s.Tool.Description = s.Tool.Description.Foreground(lipgloss.Color("#E6EDF3"))
-	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#2D3B4E"))
-	s.Messages.UserBlurred = s.Messages.UserBlurred.Foreground(lipgloss.Color("#38BDF8"))
-	s.Messages.UserFocused = s.Messages.UserFocused.Foreground(lipgloss.Color("#C084FC"))
+	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#334459"))
+
+	// Because user messages render inside their own rounded aurora card, use a
+	// clean 2-cell left gutter when blurred so every card aligns on one left grid.
+	// Use a refined thin indigo-blue focus accent ("▎") instead of loud neon green.
+	thinFocusBorder := lipgloss.Border{Left: "▎"}
+	s.Messages.UserBlurred = s.Messages.NoContent.PaddingLeft(2)
+	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#38BDF8"))
+	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#818CF8"))
+	s.Messages.ToolCallFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#818CF8"))
+
+	// Legible thinking strip & assistant completion footer (distinctly secondary, never invisible).
+	s.Messages.ThinkingFooterTitle = lipgloss.NewStyle().Foreground(lipgloss.Color("#94A3B8"))
+	s.Messages.ThinkingFooterDuration = lipgloss.NewStyle().Foreground(lipgloss.Color("#7DD3FC"))
+	s.Messages.ThinkingTruncationHint = lipgloss.NewStyle().Foreground(lipgloss.Color("#7B8FA6"))
+	s.Messages.AssistantInfoIcon = lipgloss.NewStyle().Foreground(lipgloss.Color("#C084FC"))
+	s.Messages.AssistantInfoModel = lipgloss.NewStyle().Foreground(lipgloss.Color("#94A3B8"))
+	s.Messages.AssistantInfoProvider = lipgloss.NewStyle().Foreground(lipgloss.Color("#6E8299"))
+	s.Messages.AssistantInfoDuration = lipgloss.NewStyle().Foreground(lipgloss.Color("#6E8299"))
 
 	// Harmonious editorial Markdown typography for the main content area:
 	// crisp soft-snow body prose, bright white bold emphasis, and aurora sky-cyan

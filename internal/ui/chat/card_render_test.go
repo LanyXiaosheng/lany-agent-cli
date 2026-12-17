@@ -61,10 +61,11 @@ func TestViewToolCompactSummaryAndExpand(t *testing.T) {
 		ExpandedContent: true,
 	})
 	plainExpanded := ansi.Strip(expanded)
-	require.Greater(t, strings.Count(plainExpanded, "\n"), 4, "expanded View should render file lines")
+	require.Contains(t, plainExpanded, "├")
+	require.Greater(t, strings.Count(plainExpanded, "\n"), 4, "expanded View should render fused unified card")
 }
 
-func TestEditToolHeaderBadgeAndFramedDiff(t *testing.T) {
+func TestEditToolUnifiedDiffCard(t *testing.T) {
 	sty := styles.LanyAurora()
 	input, err := json.Marshal(tools.EditParams{
 		FilePath: "/tmp/example.go",
@@ -92,10 +93,13 @@ func TestEditToolHeaderBadgeAndFramedDiff(t *testing.T) {
 		},
 	})
 	plain := ansi.Strip(out)
-	require.Contains(t, plain, "✓ Edit")
-	require.Contains(t, plain, "+4 -1")
-	require.Contains(t, plain, "diff ─")
-	require.Contains(t, plain, "Go · Unified Diff")
+	lines := strings.Split(plain, "\n")
+	require.True(t, strings.HasPrefix(lines[0], "╭"))
+	require.Contains(t, lines[1], "✓ Edit")
+	require.Contains(t, lines[1], "+4 -1")
+	require.Contains(t, lines[1], "Go · Unified")
+	require.True(t, strings.HasPrefix(lines[2], "├"))
+	require.True(t, strings.HasPrefix(lines[len(lines)-1], "╰"))
 	t.Logf("\n%s", plain)
 }
 
@@ -124,6 +128,57 @@ func TestBashToolCompactPassCard(t *testing.T) {
 	lines := strings.Split(plain, "\n")
 	require.Len(t, lines, 3, "collapsed successful Bash should render as a compact 3-row rounded card")
 	require.Contains(t, lines[1], "✓ Bash")
-	require.Contains(t, lines[1], "PASS")
+	require.Contains(t, lines[1], "PASS · 0.43s")
+}
+
+func TestGenericLanyInfoCompactAndExpanded(t *testing.T) {
+	sty := styles.LanyAurora()
+	renderer := &GenericToolRenderContext{}
+	longContent := "[config_files]\n/Users/test/.local/share/lany/lany.json\n\n[config]\ndirty = false\n"
+
+	collapsed := renderer.RenderTool(&sty, 80, &ToolRenderOpts{
+		Status: ToolStatusSuccess,
+		ToolCall: message.ToolCall{
+			Name:     "crush_info",
+			Input:    "{}",
+			Finished: true,
+		},
+		Result: &message.ToolResult{Content: longContent},
+	})
+	plainCollapsed := ansi.Strip(collapsed)
+	require.Len(t, strings.Split(plainCollapsed, "\n"), 3)
+	require.Contains(t, plainCollapsed, "✓ Lany Info")
+	require.Contains(t, plainCollapsed, "空格展开")
+
+	expanded := renderer.RenderTool(&sty, 80, &ToolRenderOpts{
+		Status: ToolStatusSuccess,
+		ToolCall: message.ToolCall{
+			Name:     "crush_info",
+			Input:    "{}",
+			Finished: true,
+		},
+		Result:          &message.ToolResult{Content: longContent},
+		ExpandedContent: true,
+	})
+	plainExpanded := ansi.Strip(expanded)
+	require.Contains(t, plainExpanded, "├")
+	require.Contains(t, plainExpanded, "[config_files]")
+	t.Logf("\n%s", plainExpanded)
+}
+
+func TestUserMessageRoundedCard(t *testing.T) {
+	sty := styles.LanyAurora()
+	msg := &message.Message{
+		ID:    "u1",
+		Role:  message.User,
+		Parts: []message.ContentPart{message.TextContent{Text: "测试一下 yolo模式"}},
+	}
+	item := NewUserMessageItem(&sty, msg, nil)
+	plain := ansi.Strip(item.Render(82))
+	lines := strings.Split(plain, "\n")
+	require.Len(t, lines, 3)
+	require.Contains(t, lines[0], "╭")
+	require.Contains(t, lines[1], "›  测试一下 yolo模式")
+	require.Contains(t, lines[2], "╰")
 	t.Logf("\n%s", plain)
 }

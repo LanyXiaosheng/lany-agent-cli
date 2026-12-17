@@ -15,6 +15,9 @@ type toolResultContentWidths struct {
 }
 
 func humanizedToolName(name string) string {
+	if name == "crush_info" {
+		return "Lany Info"
+	}
 	name = strings.ReplaceAll(name, "_", " ")
 	name = strings.ReplaceAll(name, "-", " ")
 	return stringext.Capitalize(name)

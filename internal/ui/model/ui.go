@@ -6322,11 +6322,11 @@ func (m *UI) renderEditorView(width int) string {
 		return strings.Join([]string{"", m.textarea.View(), ""}, "\n")
 	}
 
-	// Use a refined aurora-steel border when focused and quiet slate when blurred
-	// so the editor frames input cleanly without visually overpowering chat content.
-	borderColor := t.Section.Line.GetForeground()
+	// Keep the editor frame clearly visible in both blurred and focused states:
+	// calm slate when blurred, refined aurora-blue when focused.
+	borderColor := lipgloss.Color("#3A4B63")
 	if m.focus == uiFocusEditor {
-		borderColor = t.Logo.FieldColor
+		borderColor = lipgloss.Color("#4E82B5")
 	}
 	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
 
