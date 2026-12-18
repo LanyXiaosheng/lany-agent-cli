@@ -37,6 +37,7 @@ func (c *initFakeCoordinator) IsSessionBusy(string) bool                       {
 func (c *initFakeCoordinator) IsBusy() bool                                    { return c.busy }
 func (c *initFakeCoordinator) QueuedPrompts(string) int                        { return 0 }
 func (c *initFakeCoordinator) QueuedPromptsList(string) []string               { return nil }
+func (c *initFakeCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
 func (c *initFakeCoordinator) ClearQueue(string)                               {}
 func (c *initFakeCoordinator) Summarize(context.Context, string, string) error { return nil }
 func (c *initFakeCoordinator) RestoreSummarize(context.Context, string) error  { return nil }

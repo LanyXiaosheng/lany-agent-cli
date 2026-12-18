@@ -78,9 +78,9 @@ func InitiateDeviceAuth(ctx context.Context) (*DeviceAuthResponse, error) {
 
 func deviceName() string {
 	if hostname, err := os.Hostname(); err == nil && hostname != "" {
-		return "Crush (" + hostname + ")"
+		return "LANY (" + hostname + ")"
 	}
-	return "Crush"
+	return "LANY"
 }
 
 // PollForToken polls the /device/token endpoint until authorization is complete.

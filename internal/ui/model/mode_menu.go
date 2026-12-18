@@ -80,9 +80,9 @@ func (m *UI) setDefaultMode(mode dialog.Mode) tea.Cmd {
 		menu.SetDefaultMode(effective)
 	}
 	if effective != mode {
-		return util.ReportWarn("Saved, but this project's config starts Crush in " + effective.String() + " mode")
+		return util.ReportWarn("Saved, but this project's config starts LANY in " + effective.String() + " mode")
 	}
-	return util.ReportInfo("Crush now starts in " + mode.String() + " mode")
+	return util.ReportInfo("LANY now starts in " + mode.String() + " mode")
 }
 
 // handleModeMenuKey handles the keys the mode menu leaves to the UI while it

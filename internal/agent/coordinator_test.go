@@ -47,6 +47,7 @@ func (m *mockSessionAgent) HasPendingWork(sessionID string) bool           { ret
 func (m *mockSessionAgent) IsBusy() bool                                   { return false }
 func (m *mockSessionAgent) QueuedPrompts(sessionID string) int             { return 0 }
 func (m *mockSessionAgent) QueuedPromptsList(sessionID string) []string    { return nil }
+func (m *mockSessionAgent) RemoveQueuedPrompt(string, int) (string, bool)  { return "", false }
 func (m *mockSessionAgent) ClearQueue(sessionID string)                    {}
 func (m *mockSessionAgent) AddNote(sessionID, text string)                 {}
 func (m *mockSessionAgent) RestoreSummarize(context.Context, string) error { return nil }

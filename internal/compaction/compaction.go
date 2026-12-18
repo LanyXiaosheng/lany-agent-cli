@@ -211,6 +211,21 @@ func ShouldCompact(used, contextWindow, maxOutputTokens int64) bool {
 	return contextWindow-used <= Reserve(contextWindow, maxOutputTokens)
 }
 
+// TriggerTokens returns the token count at which automatic compaction starts.
+// A thresholdPercent above zero means that percentage of the context window
+// may fill first. Zero uses the built-in reserve. An unknown window returns
+// zero, which disables automatic compaction.
+func TriggerTokens(contextWindow, maxOutputTokens int64, thresholdPercent int) int64 {
+	if contextWindow <= 0 {
+		return 0
+	}
+	if thresholdPercent > 0 {
+		thresholdPercent = min(max(thresholdPercent, 1), 100)
+		return contextWindow - contextWindow*int64(100-thresholdPercent)/100
+	}
+	return max(int64(0), contextWindow-Reserve(contextWindow, maxOutputTokens))
+}
+
 // Cut is the outcome of measuring a transcript against a Policy.
 type Cut struct {
 	// Found is false when there is nothing worth compacting: the whole

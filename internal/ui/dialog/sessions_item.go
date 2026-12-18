@@ -46,13 +46,24 @@ type SessionItem struct {
 	sessionsMode     sessionsMode
 	updateTitleInput textinput.Model
 	hideInfo         bool
+	// Snippet is a content excerpt from a full-text session search.
+	Snippet string
 }
 
 var _ ListItem = &SessionItem{}
 
+// displayTitle returns the row text, appending a content snippet when the
+// session matched a full-text search.
+func (s *SessionItem) displayTitle() string {
+	if s.Snippet == "" {
+		return s.Title
+	}
+	return s.Title + "  ·  " + s.Snippet
+}
+
 // Filter returns the filterable value of the session.
 func (s *SessionItem) Filter() string {
-	return s.Title
+	return s.displayTitle()
 }
 
 // ID returns the unique identifier of the session.
@@ -122,15 +133,15 @@ func (s *SessionItem) Render(width int) string {
 		}
 	}
 
-	return s.render(styles, s.Title, info, width)
+	return s.render(styles, s.displayTitle(), info, width)
 }
 
 // sessionItems takes a slice of [session.Session]s and convert them to a slice
 // of [ListItem]s.
-func sessionItems(t *styles.Styles, mode sessionsMode, sessions ...session.Session) []list.FilterableItem {
+func sessionItems(t *styles.Styles, mode sessionsMode, snippets map[string]string, sessions ...session.Session) []list.FilterableItem {
 	items := make([]list.FilterableItem, len(sessions))
 	for i, s := range sessions {
-		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode}
+		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode, Snippet: snippets[s.ID]}
 		if mode == sessionsModeUpdating {
 			item.updateTitleInput = textinput.New()
 			item.updateTitleInput.SetVirtualCursor(false)

@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
@@ -42,6 +43,7 @@ type Session struct {
 	list     *list.FilterableList
 	input    textinput.Model
 	sessions []session.Session
+	snippets map[string]string
 
 	sessionsMode        sessionsMode
 	bodyArea            image.Rectangle
@@ -89,7 +91,7 @@ func NewSessions(com *common.Common, selectedSessionID string) (*Session, error)
 	help.Styles = com.Styles.DialogHelpStyles()
 
 	s.help = help
-	s.list = list.NewFilterableList(sessionItems(com.Styles, sessionsModeNormal, sessions...)...)
+	s.list = list.NewFilterableList(sessionItems(com.Styles, sessionsModeNormal, nil, sessions...)...)
 	s.list.Focus()
 	s.list.SetSelected(selectedInx)
 
@@ -146,28 +148,31 @@ func (s *Session) ID() string {
 // HandleMsg implements Dialog.
 func (s *Session) HandleMsg(msg tea.Msg) Action {
 	switch msg := msg.(type) {
+	case sessionSearchResultMsg:
+		s.applySearchResult(msg)
+		return nil
 	case tea.KeyPressMsg:
 		switch s.sessionsMode {
 		case sessionsModeDeleting:
 			switch {
 			case key.Matches(msg, s.keyMap.ConfirmDelete):
 				action := s.confirmDeleteSession()
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
 				s.list.ScrollToSelected()
 				return action
 			case key.Matches(msg, s.keyMap.CancelDelete):
 				s.sessionsMode = sessionsModeNormal
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
 			}
 		case sessionsModeUpdating:
 			switch {
 			case key.Matches(msg, s.keyMap.ConfirmRename):
 				action := s.confirmRenameSession()
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
 				return action
 			case key.Matches(msg, s.keyMap.CancelRename):
 				s.sessionsMode = sessionsModeNormal
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
 			default:
 				item := s.list.SelectedItem()
 				if item == nil {
@@ -187,13 +192,13 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 					break
 				}
 				s.sessionsMode = sessionsModeUpdating
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeUpdating, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeUpdating, s.snippets, s.sessions...)...)
 			case key.Matches(msg, s.keyMap.Delete):
 				if s.isCurrentSessionBusy() {
 					return ActionCmd{util.ReportWarn("Agent is busy, please wait...")}
 				}
 				s.sessionsMode = sessionsModeDeleting
-				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeDeleting, s.sessions...)...)
+				s.list.SetItems(sessionItems(s.com.Styles, sessionsModeDeleting, s.snippets, s.sessions...)...)
 			case key.Matches(msg, s.keyMap.Previous):
 				s.list.Focus()
 				if s.list.IsSelectedFirst() {
@@ -221,9 +226,17 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 				s.input, cmd = s.input.Update(msg)
 				value := s.input.Value()
 				if value != prevValue {
+					// Snippets belong to the previous query and would otherwise
+					// match the new query against stale content.
+					s.snippets = nil
+					s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
 					s.list.SetFilter(value)
 					s.list.ScrollToTop()
 					s.list.SetSelected(0)
+					if strings.TrimSpace(value) != "" {
+						cmd = tea.Batch(cmd, s.searchSessionsCmd(value))
+					}
+					return ActionCmd{cmd}
 				}
 				return ActionCmd{cmd}
 			}
@@ -249,6 +262,54 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 		}
 	}
 	return nil
+}
+
+// sessionSearchResultMsg carries the async full-text search result for a
+// query typed into the sessions dialog.
+type sessionSearchResultMsg struct {
+	query string
+	hits  []proto.SessionSearchHit
+	err   error
+}
+
+func (s *Session) searchSessionsCmd(query string) tea.Cmd {
+	return func() tea.Msg {
+		if s.com.Workspace == nil {
+			return sessionSearchResultMsg{query: query}
+		}
+		hits, err := s.com.Workspace.SearchSessions(context.TODO(), query)
+		return sessionSearchResultMsg{query: query, hits: hits, err: err}
+	}
+}
+
+func (s *Session) applySearchResult(msg sessionSearchResultMsg) {
+	if msg.err != nil || msg.query != s.input.Value() || s.sessionsMode != sessionsModeNormal {
+		return
+	}
+	snippets := make(map[string]string, len(msg.hits))
+	for _, hit := range msg.hits {
+		if hit.Snippet != "" {
+			snippets[hit.SessionID] = hit.Snippet
+		}
+	}
+	s.snippets = snippets
+	selectedID := ""
+	if item := s.selectedSessionItem(); item != nil {
+		selectedID = item.ID()
+	}
+	s.list.SetItems(sessionItems(s.com.Styles, sessionsModeNormal, s.snippets, s.sessions...)...)
+	s.list.SetFilter(msg.query)
+	selected := 0
+	if selectedID != "" {
+		for i, item := range s.list.FilteredItems() {
+			if sessionItem, ok := item.(*SessionItem); ok && sessionItem.ID() == selectedID {
+				selected = i
+				break
+			}
+		}
+	}
+	s.list.ScrollToTop()
+	s.list.SetSelected(selected)
 }
 
 func (s *Session) handleMouseClick(msg tea.MouseClickMsg) Action {

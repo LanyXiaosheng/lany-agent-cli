@@ -28,12 +28,38 @@ type Opts struct {
 }
 
 const (
-	wordmarkRow1 = "██   ▄▀▄  █▄ █  ▀▄▀"
-	wordmarkRow2 = "██▄  █▀█  █ ▀█   █ "
-	brandShort   = "Lany.Xs"
-	brandAuthor  = "LanyXiaosheng"
-	appSubtitle  = "lany-agent-cli"
+	brandShort  = "Lany.Xs"
+	brandAuthor = "LanyXiaosheng"
+	appSubtitle = "lany-agent-cli"
 )
+
+// wordmarkWide is the 4-row LANY block wordmark with two-column letter gaps.
+// Every stroke is two columns wide vertically and one row tall horizontally,
+// which keeps the apparent thickness even in a terminal cell grid.
+var wordmarkWide = []string{
+	"██       ▄██▄   ██▄  ██  ██  ██",
+	"██      ██  ██  ███▄ ██   ████ ",
+	"██      ██████  ██ ▀███    ██  ",
+	"██████  ██  ██  ██   ██    ██  ",
+}
+
+// wordmarkCompact keeps the same letterforms with one-column gaps so the
+// 28-cell mark fits the 28-cell sidebar content area.
+var wordmarkCompact = []string{
+	"██      ▄██▄  ██▄  ██ ██  ██",
+	"██     ██  ██ ███▄ ██  ████ ",
+	"██     ██████ ██ ▀███   ██  ",
+	"██████ ██  ██ ██   ██   ██  ",
+}
+
+// Wordmark returns the LANY block wordmark rows, wide for the landing hero
+// and compact for the sidebar and narrow landing layout.
+func Wordmark(wide bool) []string {
+	if wide {
+		return wordmarkWide
+	}
+	return wordmarkCompact
+}
 
 // Render renders the Lany.Xs hero banner (wide mode) or sidebar badge (compact
 // mode). Height stays compact (3–4 rows) with zero random letter distortion.
@@ -46,28 +72,28 @@ func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 	}
 
 	ver := cleanVersion(version)
-	row1Mark := styles.ApplyForegroundGrad(base, wordmarkRow1, o.TitleColorA, o.TitleColorB)
-	row2Mark := styles.ApplyForegroundGrad(base, wordmarkRow2, o.TitleColorA, o.TitleColorB)
-	markWidth := lipgloss.Width(wordmarkRow1)
 
 	if compact {
+		rows := Wordmark(false)
+		markRows := make([]string, 0, len(rows)+2)
+		for _, row := range rows {
+			markRows = append(markRows, styles.ApplyForegroundGrad(base, row, o.TitleColorA, o.TitleColorB))
+		}
 		meta := fgBold(o.TitleColorB, brandShort) + fg(o.FieldColor, " · ") + fg(o.VersionColor, ver)
-		ruleWidth := max(markWidth, lipgloss.Width(meta))
+		ruleWidth := max(lipgloss.Width(rows[0]), lipgloss.Width(meta))
 		if o.Width > 0 {
 			ruleWidth = min(ruleWidth, o.Width)
 		}
 		rule := fg(o.FieldColor, strings.Repeat("─", max(1, ruleWidth)))
-		out := strings.Join([]string{row1Mark, row2Mark, meta, rule}, "\n")
+		out := strings.Join(append(markRows, meta, rule), "\n")
 		if o.Width > 0 {
 			return truncateLines(out, o.Width)
 		}
 		return out
 	}
 
-	// Wide modern hero layout:
-	//   ██   ▄▀▄  █▄ █  ▀▄▀  │  Lany.Xs · LanyXiaosheng
-	//   ██▄  █▀█  █ ▀█   █   │  lany-agent-cli · v1.0.0
-	//   ─────────────────────┴─────────────────────────────────────
+	// Wide hero layout: the four wordmark rows sit beside the identity
+	// lines, matching the landing deck's letterforms.
 	sep := fg(o.FieldColor, "  │  ")
 	rightTop := fgBold(o.TitleColorB, brandShort) +
 		fg(o.FieldColor, " · ") +
@@ -76,19 +102,21 @@ func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 		fg(o.FieldColor, " · ") +
 		fg(o.VersionColor, ver)
 
-	line1 := " " + row1Mark + sep + rightTop
-	line2 := " " + row2Mark + sep + rightBot
-
-	// Left rail aligns the "┴" directly beneath "│".
-	leftRuleLen := 1 + markWidth + 2
-	totalWidth := o.Width
-	if totalWidth <= 0 {
-		totalWidth = max(lipgloss.Width(line1), lipgloss.Width(line2)) + 4
+	rows := Wordmark(true)
+	lines := make([]string, 0, len(rows))
+	for i, row := range rows {
+		mark := styles.ApplyForegroundGrad(base, row, o.TitleColorA, o.TitleColorB)
+		line := " " + mark
+		switch i {
+		case 0:
+			line += sep + rightTop
+		case 1:
+			line += sep + rightBot
+		}
+		lines = append(lines, line)
 	}
-	rightRuleLen := max(8, totalWidth-leftRuleLen-1)
-	line3 := fg(o.FieldColor, " "+strings.Repeat("─", leftRuleLen-1)+"┴"+strings.Repeat("─", rightRuleLen))
 
-	out := strings.Join([]string{line1, line2, line3}, "\n")
+	out := strings.Join(lines, "\n")
 	if o.Width > 0 {
 		return truncateLines(out, o.Width)
 	}

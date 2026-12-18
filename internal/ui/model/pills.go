@@ -140,14 +140,24 @@ func todoList(sessionTodos []session.Todo, spinnerView string, t *styles.Styles,
 
 // queueList renders the expanded queue items list.
 func queueList(queueItems []string, t *styles.Styles, width int) string {
+	return queueListWithSelection(queueItems, t, width, -1)
+}
+
+// queueListWithSelection renders the expanded queue with an optional cursor
+// row. A negative selected index keeps the plain list unchanged.
+func queueListWithSelection(queueItems []string, t *styles.Styles, width, selected int) string {
 	if len(queueItems) == 0 {
 		return ""
 	}
 
 	prefix := t.Pills.QueueItemPrefix.Render() + " "
 	lines := make([]string, 0, len(queueItems))
-	for _, item := range queueItems {
-		lines = append(lines, prefix+ansi.Truncate(queueItem(item, t), max(0, min(maxQueueDisplayLength, width-lipgloss.Width(prefix))), "…"))
+	for i, item := range queueItems {
+		linePrefix := prefix
+		if i == selected {
+			linePrefix = t.Pills.TodoProgress.Render("▸") + " "
+		}
+		lines = append(lines, linePrefix+ansi.Truncate(queueItem(item, t), max(0, min(maxQueueDisplayLength, width-lipgloss.Width(linePrefix))), "…"))
 	}
 
 	return strings.Join(lines, "\n")
@@ -454,7 +464,11 @@ func (m *UI) renderPills() {
 			// workspace_cache.go): renderPills runs on the Update/View
 			// path and must never block on a workspace round-trip.
 			if items := m.promptQueue.Items(); len(items) > 0 {
-				expandedList = queueList(items, t, contentWidth)
+				selected := -1
+				if queueFocused && len(m.promptQueue.fetched) > 0 {
+					selected = min(max(m.queueCursor, 0), len(m.promptQueue.fetched)-1)
+				}
+				expandedList = queueListWithSelection(items, t, contentWidth, selected)
 			}
 		}
 	}

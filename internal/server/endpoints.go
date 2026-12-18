@@ -190,6 +190,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(404, 500).
 			Handle(c.handleGetWorkspaceSessions),
 
+		apigen.Get("/v1/workspaces/{id}/sessions/search").
+			Summary("Search sessions").
+			Description("Searches visible session titles and message content, returning matching session IDs with an optional content snippet.").
+			Tags("sessions").
+			PathParam("id", "Workspace ID").
+			QueryParam("q", "Search query").
+			Responds([]proto.SessionSearchHit{}).
+			Fails(404, 500).
+			Handle(c.handleGetWorkspaceSessionsSearch),
+
 		apigen.Post("/v1/workspaces/{id}/sessions").
 			Summary("Create session").
 			Tags("sessions").
@@ -522,6 +532,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Responds([]string{}).
 			Fails(404, 500).
 			Handle(c.handleGetWorkspaceAgentSessionPromptList),
+
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/prompts/remove").
+			Summary("Remove one queued prompt").
+			Description("Removes the indexed visible queued prompt and returns its text.").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Responds(proto.QueuedPromptRemoved{}).
+			Fails(404, 500).
+			Handle(c.handlePostWorkspaceAgentSessionPromptRemove),
 
 		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/prompts/clear").
 			Summary("Clear prompt queue").

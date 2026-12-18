@@ -551,6 +551,26 @@ func (c *Client) ClearAgentSessionQueuedPrompts(ctx context.Context, id string, 
 	return nil
 }
 
+// RemoveAgentSessionQueuedPrompt removes the indexed visible queued prompt
+// for a session and returns its text.
+func (c *Client) RemoveAgentSessionQueuedPrompt(ctx context.Context, id string, sessionID string, index int) (string, bool, error) {
+	body := jsonBody(proto.QueuedPromptRemoveRequest{Index: index})
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/prompts/remove", id, sessionID), nil, body,
+		http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return "", false, fmt.Errorf("failed to remove queued prompt: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return "", false, fmt.Errorf("failed to remove queued prompt: status code %d", rsp.StatusCode)
+	}
+	var removed proto.QueuedPromptRemoved
+	if err := json.NewDecoder(rsp.Body).Decode(&removed); err != nil {
+		return "", false, fmt.Errorf("failed to decode removed queued prompt: %w", err)
+	}
+	return removed.Prompt, removed.Found, nil
+}
+
 // GetAgentInfo retrieves the agent status for a workspace.
 func (c *Client) GetAgentInfo(ctx context.Context, id string) (*proto.AgentInfo, error) {
 	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent", id), nil, nil)
@@ -864,6 +884,24 @@ func (c *Client) ListSessions(ctx context.Context, id string) ([]proto.Session, 
 		return nil, fmt.Errorf("failed to decode sessions: %w", err)
 	}
 	return sessions, nil
+}
+
+// SearchSessions searches session titles and message content in a workspace.
+func (c *Client) SearchSessions(ctx context.Context, id, query string) ([]proto.SessionSearchHit, error) {
+	params := url.Values{"q": []string{query}}
+	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/sessions/search", id), params, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search sessions: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to search sessions: status code %d", rsp.StatusCode)
+	}
+	var hits []proto.SessionSearchHit
+	if err := json.NewDecoder(rsp.Body).Decode(&hits); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("failed to decode session search hits: %w", err)
+	}
+	return hits, nil
 }
 
 // GrantPermission grants a permission on a workspace. The returned

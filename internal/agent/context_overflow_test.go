@@ -136,7 +136,7 @@ func TestContextOverflowReportsProviderErrorWhenNotRetried(t *testing.T) {
 		{
 			name: "auto-summarize disabled",
 			setup: func(sa *sessionAgent, _ *overflowModel) {
-				sa.disableAutoSummarize = true
+				sa.cfg = testConfigStoreWithOptions(&config.Options{DisableAutoSummarize: true})
 			},
 		},
 	} {

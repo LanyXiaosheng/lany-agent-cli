@@ -46,6 +46,18 @@ type ActionSelectModel struct {
 	ReAuthenticate bool
 }
 
+// ActionSelectHistory loads a prompt from the prompt history dialog into the
+// editor so the user can review or edit it before sending.
+type ActionSelectHistory struct {
+	Prompt string
+}
+
+// ActionCompactSession compacts a session, typically from a context warning
+// dialog offering one-click compaction after a model switch.
+type ActionCompactSession struct {
+	SessionID string
+}
+
 // Messages for commands
 type (
 	ActionNewSession              struct{}

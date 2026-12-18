@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -25,14 +26,19 @@ const (
 	minWidth  = 10
 	maxWidth  = 100
 
-	// The slash card shows at most 9 content rows, plus its top border,
-	// footer, and bottom border, for 12 lines total.
-	maxSlashRows    = 9
+	// The slash card shows at most 10 content rows, plus its top border,
+	// footer, and bottom border, for 13 lines total. Extra matches stay in
+	// the list and are reached by scrolling.
+	maxSlashRows    = 10
 	slashCardWidth  = 68
 	slashCardChrome = 3
 
 	slashSectionCommands = "命令"
 	slashSectionSkills   = "技能"
+	slashSectionRecent   = "最近"
+	slashSectionArgs     = "可选值"
+
+	maxSlashRecent = 3
 
 	tierExactName = iota
 	tierPrefixName
@@ -44,6 +50,7 @@ const (
 type SelectionMsg[T any] struct {
 	Value    T
 	KeepOpen bool // If true, insert without closing.
+	Execute  bool // If true, run the selected command instead of inserting it.
 }
 
 // ClosedMsg is sent when the completions are closed.
@@ -65,6 +72,11 @@ type Completions struct {
 	open  bool
 	query string
 
+	// maxWidth and maxHeight bound the slash card to the space available
+	// on screen. Zero means unconstrained.
+	maxWidth  int
+	maxHeight int
+
 	// Key bindings
 	keyMap KeyMap
 
@@ -79,6 +91,14 @@ type Completions struct {
 
 	// slashCard switches rendering to the grouped slash command card.
 	slashCard bool
+	// slashArgs switches the slash card into enumerated-argument mode and
+	// remembers the canonical command whose arguments are being completed.
+	slashArgs       bool
+	slashArgCommand string
+	// recent holds persisted most-recent slash names; recentItems holds
+	// their rendered clones, shown at the top of the empty-query card.
+	recent      []string
+	recentItems []*CompletionItem
 
 	allItems []list.FilterableItem
 	filtered []list.FilterableItem
@@ -142,6 +162,9 @@ func (c *Completions) SetStyles(normalStyle, focusedStyle, matchStyle lipgloss.S
 			ci.setStyles(normalStyle, focusedStyle, matchStyle)
 		}
 	}
+	for _, ci := range c.recentItems {
+		ci.setStyles(normalStyle, focusedStyle, matchStyle)
+	}
 	for _, item := range c.filtered {
 		if h, ok := item.(*sectionHeaderItem); ok {
 			h.setStyles(normalStyle)
@@ -157,6 +180,9 @@ func (c *Completions) SetSlashStyles(s SlashStyles) {
 		if ci, ok := item.(*CompletionItem); ok {
 			ci.setSlashStyles(s)
 		}
+	}
+	for _, ci := range c.recentItems {
+		ci.setSlashStyles(s)
 	}
 	for _, item := range c.filtered {
 		if h, ok := item.(*sectionHeaderItem); ok {
@@ -178,13 +204,35 @@ func (c *Completions) Query() string {
 // Size returns the visible size of the popup.
 func (c *Completions) Size() (width, height int) {
 	if c.slashCard {
-		if len(c.filtered) == 0 {
+		if !c.open {
 			return c.width, 0
 		}
 		return c.width, c.height + slashCardChrome
 	}
 	visible := len(c.filtered)
 	return c.width, min(visible, c.height)
+}
+
+// HasDisplay reports whether the popup has anything to draw, including an
+// empty-result slash card that explains how to proceed.
+func (c *Completions) HasDisplay() bool {
+	if !c.open {
+		return false
+	}
+	return len(c.filtered) > 0 || c.slashCard
+}
+
+// SetBounds limits the slash card to the width and height available on
+// screen. A zero value for either dimension means unconstrained.
+func (c *Completions) SetBounds(width, height int) {
+	if c.maxWidth == width && c.maxHeight == height {
+		return
+	}
+	c.maxWidth = width
+	c.maxHeight = height
+	if c.open && c.slashCard {
+		c.updateSize()
+	}
 }
 
 // KeyMap returns the key bindings.
@@ -217,7 +265,8 @@ func (c *Completions) SetSkills(skills []SkillCompletionValue) {
 }
 
 // SetSlashCompletions opens the popup with built-in slash commands and
-// skills, grouped under section headings. Commands are listed first.
+// skills, grouped under section headings. Commands are listed first, after
+// any recently used entries when the query is empty.
 func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue, skills []SkillCompletionValue) {
 	items := make([]list.FilterableItem, 0, len(commands)+len(skills))
 	for _, cmd := range commands {
@@ -227,6 +276,13 @@ func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue
 		}
 		if cmd.Description != "" {
 			text += "  " + cmd.Description
+		}
+		// Aliases are searchable but not highlighted in the row, so keep
+		// them at the end of the filter text after the rendered columns.
+		for _, alias := range cmd.Aliases {
+			if alias != "" {
+				text += " /" + alias
+			}
 		}
 		item := NewCompletionItem(
 			text,
@@ -240,6 +296,8 @@ func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue
 			name:        "/" + cmd.Name,
 			hint:        cmd.ArgumentHint,
 			description: cmd.Description,
+			aliases:     append([]string(nil), cmd.Aliases...),
+			section:     slashSectionCommands,
 			styles:      c.slashStyles,
 		}
 		items = append(items, item)
@@ -260,6 +318,8 @@ func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue
 		item.slash = &slashItem{
 			name:        "/" + skill.Name,
 			description: skill.Description,
+			skill:       true,
+			section:     slashSectionSkills,
 			styles:      c.slashStyles,
 		}
 		items = append(items, item)
@@ -269,11 +329,154 @@ func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue
 	c.query = ""
 	c.allItems = items
 	c.slashCard = true
+	c.slashArgs = false
+	c.slashArgCommand = ""
+	c.list.SetReverse(false)
+	c.buildRecentItems()
+	c.applyNamePriorityFilter("")
+	c.list.SetFilter("")
+	c.list.Focus()
+	c.updateSize()
+}
+
+// SetSlashCompletionsWithRecent is SetSlashCompletions with a most-recently
+// used name list shown as its own group above the regular sections.
+func (c *Completions) SetSlashCompletionsWithRecent(recent []string, commands []SlashCommandCompletionValue, skills []SkillCompletionValue) {
+	c.recent = normalizeRecentNames(recent)
+	c.SetSlashCompletions(commands, skills)
+}
+
+// SetSlashRecent replaces the most-recently used names and refreshes an
+// open command card in place. It does not disturb an argument card.
+func (c *Completions) SetSlashRecent(names []string) {
+	c.recent = normalizeRecentNames(names)
+	if !c.slashCard || c.slashArgs {
+		return
+	}
+	c.buildRecentItems()
+	if c.open {
+		c.applyNamePriorityFilter(c.query)
+		c.list.SetFilter(c.query)
+		c.updateSize()
+	}
+}
+
+// SetSlashArguments opens the popup in argument-completion mode for command,
+// listing its enumerated values. Current marks the value already in effect.
+func (c *Completions) SetSlashArguments(command string, values []SlashArgumentCompletionValue) {
+	items := make([]list.FilterableItem, 0, len(values))
+	for _, v := range values {
+		text := v.Value
+		hint := ""
+		if v.Current {
+			hint = "● 当前"
+			text += " " + hint
+		}
+		if v.Description != "" {
+			text += "  " + v.Description
+		}
+		item := NewCompletionItem(
+			text,
+			v,
+			c.normalStyle,
+			c.focusedStyle,
+			c.matchStyle,
+		)
+		item.section = slashSectionArgs
+		item.slash = &slashItem{
+			name:        v.Value,
+			hint:        hint,
+			description: v.Description,
+			section:     slashSectionArgs,
+			styles:      c.slashStyles,
+		}
+		items = append(items, item)
+	}
+
+	c.open = true
+	c.query = ""
+	c.slashCard = true
+	c.slashArgs = true
+	c.slashArgCommand = command
+	c.allItems = items
+	c.recentItems = nil
 	c.list.SetReverse(false)
 	c.buildFiltered(append([]list.FilterableItem(nil), items...))
 	c.list.SetFilter("")
 	c.list.Focus()
 	c.updateSize()
+}
+
+// normalizeRecentNames trims, dedupes, and caps a recent-name list.
+func normalizeRecentNames(names []string) []string {
+	out := make([]string, 0, min(len(names), slashrecentLimit))
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+		if len(out) >= slashrecentLimit {
+			break
+		}
+	}
+	return out
+}
+
+const slashrecentLimit = 20
+
+// buildRecentItems clones up to maxSlashRecent base items matching c.recent.
+func (c *Completions) buildRecentItems() {
+	c.recentItems = nil
+	if c.slashArgs || len(c.recent) == 0 {
+		return
+	}
+	for _, name := range c.recent {
+		if len(c.recentItems) >= maxSlashRecent {
+			break
+		}
+		base := c.findSlashBaseItem(name)
+		if base == nil || base.slash == nil {
+			continue
+		}
+		clone := NewCompletionItem(
+			base.text,
+			base.value,
+			base.normalStyle,
+			base.focusedStyle,
+			base.matchStyle,
+		)
+		clone.section = slashSectionRecent
+		sl := *base.slash
+		sl.section = slashSectionRecent
+		clone.slash = &sl
+		c.recentItems = append(c.recentItems, clone)
+	}
+}
+
+func (c *Completions) findSlashBaseItem(name string) *CompletionItem {
+	for _, it := range c.allItems {
+		ci, ok := it.(*CompletionItem)
+		if !ok {
+			continue
+		}
+		switch v := ci.Value().(type) {
+		case SlashCommandCompletionValue:
+			if v.Name == name {
+				return ci
+			}
+		case SkillCompletionValue:
+			if v.Name == name {
+				return ci
+			}
+		}
+	}
+	return nil
 }
 
 // SetItems sets the files and MCP resources and rebuilds the merged list.
@@ -347,7 +550,11 @@ func (c *Completions) Filter(query string) {
 
 func (c *Completions) applyNamePriorityFilter(query string) {
 	if query == "" {
-		c.buildFiltered(append([]list.FilterableItem(nil), c.allItems...))
+		c.showAllSlashItems()
+		return
+	}
+	if c.slashCard {
+		c.applySlashFilter(query)
 		return
 	}
 
@@ -380,6 +587,171 @@ func (c *Completions) applyNamePriorityFilter(query string) {
 		filtered[i] = r.item
 	}
 	c.buildFiltered(filtered)
+	c.updateSlashState()
+}
+
+// showAllSlashItems rebuilds the empty-query slash list with recent entries
+// first, then every base command and skill.
+func (c *Completions) showAllSlashItems() {
+	matched := make([]list.FilterableItem, 0, len(c.recentItems)+len(c.allItems))
+	for _, item := range c.allItems {
+		if ms, ok := item.(list.MatchSettable); ok {
+			ms.SetMatch(fuzzy.Match{})
+		}
+	}
+	for _, ci := range c.recentItems {
+		ci.SetMatch(fuzzy.Match{})
+		matched = append(matched, ci)
+	}
+	matched = append(matched, c.allItems...)
+	c.buildFiltered(matched)
+	c.updateSlashState()
+}
+
+// applySlashFilter filters slash entries by an anchored fuzzy match on the
+// command or skill name (or one of its aliases). The first query character
+// must match the first name character; later characters match in order, so
+// descriptions and unrelated substrings never pull in unrelated entries.
+func (c *Completions) applySlashFilter(query string) {
+	q := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(query), "/"))
+	if q == "" {
+		c.showAllSlashItems()
+		return
+	}
+	qRunes := []rune(strings.ToLower(q))
+
+	type slashCandidate struct {
+		item  *CompletionItem
+		match fuzzy.Match
+		tier  int
+		span  int
+		order int
+	}
+	candidates := make([]slashCandidate, 0, len(c.allItems))
+	for order, it := range c.allItems {
+		ci, ok := it.(*CompletionItem)
+		if !ok || ci.slash == nil {
+			continue
+		}
+		name := strings.TrimPrefix(ci.slash.name, "/")
+		slashOffset := 0
+		if strings.HasPrefix(ci.slash.name, "/") {
+			slashOffset = 1
+		}
+		if positions, span, ok := prefixFuzzyMatch(name, qRunes); ok {
+			tier := 4 // fuzzy canonical name
+			switch {
+			case strings.EqualFold(name, q):
+				tier = 0 // exact command/skill name
+			case span == len(qRunes):
+				tier = 2 // contiguous name prefix
+			}
+			indexes := make([]int, len(positions))
+			for i, pos := range positions {
+				indexes[i] = pos + slashOffset
+			}
+			candidates = append(candidates, slashCandidate{
+				item: ci,
+				match: fuzzy.Match{
+					Str:            ci.text,
+					Index:          order,
+					Score:          -span,
+					MatchedIndexes: indexes,
+				},
+				tier:  tier,
+				span:  span,
+				order: order,
+			})
+			continue
+		}
+		for _, alias := range ci.slash.aliases {
+			if alias == "" {
+				continue
+			}
+			_, span, ok := prefixFuzzyMatch(alias, qRunes)
+			if !ok {
+				continue
+			}
+			tier := 5 // fuzzy alias
+			switch {
+			case strings.EqualFold(alias, q):
+				tier = 1 // exact alias
+			case span == len(qRunes):
+				tier = 3 // contiguous alias prefix
+			}
+			candidates = append(candidates, slashCandidate{
+				item: ci,
+				match: fuzzy.Match{
+					Str:   ci.text,
+					Index: order,
+					Score: -span,
+				},
+				tier:  tier,
+				span:  span,
+				order: order,
+			})
+			break
+		}
+	}
+
+	slices.SortStableFunc(candidates, func(a, b slashCandidate) int {
+		if n := cmp.Compare(a.tier, b.tier); n != 0 {
+			return n
+		}
+		if n := cmp.Compare(a.span, b.span); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.order, b.order)
+	})
+
+	filtered := make([]list.FilterableItem, len(candidates))
+	for i, cand := range candidates {
+		cand.item.SetMatch(cand.match)
+		filtered[i] = cand.item
+	}
+	c.buildFiltered(filtered)
+	c.updateSlashState()
+}
+
+// prefixFuzzyMatch matches query as a case-insensitive anchored fuzzy
+// subsequence of s: the first query rune must match s[0], and the remaining
+// runes must appear in order after it. It returns the matched byte positions
+// in s and the matched rune span (for ranking tighter matches first).
+func prefixFuzzyMatch(s string, query []rune) (positions []int, span int, ok bool) {
+	if s == "" || len(query) == 0 {
+		return nil, 0, false
+	}
+	runes := []rune(s)
+	byteOffsets := make([]int, 0, len(runes))
+	for i := range s {
+		byteOffsets = append(byteOffsets, i)
+	}
+	if unicode.ToLower(runes[0]) != query[0] {
+		return nil, 0, false
+	}
+	matched := make([]int, 1, len(query))
+	matched[0] = 0
+	si := 1
+	for qi := 1; qi < len(query); qi++ {
+		found := false
+		for si < len(runes) {
+			if unicode.ToLower(runes[si]) == query[qi] {
+				matched = append(matched, si)
+				si++
+				found = true
+				break
+			}
+			si++
+		}
+		if !found {
+			return nil, 0, false
+		}
+	}
+	positions = make([]int, len(matched))
+	for i, ri := range matched {
+		positions[i] = byteOffsets[ri]
+	}
+	return positions, matched[len(matched)-1] - matched[0] + 1, true
 }
 
 // buildFiltered installs the display list, inserting section headings for
@@ -387,17 +759,25 @@ func (c *Completions) applyNamePriorityFilter(query string) {
 // ungrouped lists unchanged.
 func (c *Completions) buildFiltered(matched []list.FilterableItem) {
 	var sections []string
-	seen := make(map[string]struct{})
-	for _, it := range c.allItems {
-		ci, ok := it.(*CompletionItem)
-		if !ok || ci.section == "" {
-			continue
+	if c.slashCard {
+		if c.slashArgs {
+			sections = []string{slashSectionArgs}
+		} else {
+			sections = []string{slashSectionRecent, slashSectionCommands, slashSectionSkills}
 		}
-		if _, dup := seen[ci.section]; dup {
-			continue
+	} else {
+		seen := make(map[string]struct{})
+		for _, it := range c.allItems {
+			ci, ok := it.(*CompletionItem)
+			if !ok || ci.section == "" {
+				continue
+			}
+			if _, dup := seen[ci.section]; dup {
+				continue
+			}
+			seen[ci.section] = struct{}{}
+			sections = append(sections, ci.section)
 		}
-		seen[ci.section] = struct{}{}
-		sections = append(sections, ci.section)
 	}
 	if len(sections) == 0 {
 		c.filtered = matched
@@ -419,7 +799,6 @@ func (c *Completions) buildFiltered(matched []list.FilterableItem) {
 		groups[ci.section] = append(groups[ci.section], it)
 	}
 	display := make([]list.FilterableItem, 0, len(matched)+len(sections))
-	headerCount := 0
 	for _, title := range sections {
 		items := groups[title]
 		if len(items) == 0 {
@@ -427,11 +806,10 @@ func (c *Completions) buildFiltered(matched []list.FilterableItem) {
 		}
 		var header list.FilterableItem
 		if c.slashCard {
-			header = newSlashSectionHeaderItem(title, c.slashStyles, headerCount > 0)
+			header = newSlashSectionHeaderItem(title, c.slashStyles)
 		} else {
 			header = newSectionHeaderItem(title, c.normalStyle)
 		}
-		headerCount++
 		display = append(display, header)
 		display = append(display, items...)
 	}
@@ -480,9 +858,23 @@ func hasPathSegment(pathLower, queryLower string) bool {
 
 func (c *Completions) updateSize() {
 	if c.slashCard {
-		c.width = slashCardWidth
-		c.height = ordered.Clamp(len(c.filtered), int(minHeight), maxSlashRows)
-		c.list.SetSize(c.width-2, c.height)
+		width := slashCardWidth
+		if c.maxWidth > 0 {
+			width = min(width, c.maxWidth)
+		}
+		c.width = max(4, width)
+
+		maxRows := maxSlashRows
+		if c.maxHeight > 0 {
+			maxRows = max(1, c.maxHeight-slashCardChrome)
+		}
+		if len(c.filtered) == 0 {
+			c.height = 1
+		} else {
+			c.height = ordered.Clamp(len(c.filtered), int(minHeight), maxRows)
+		}
+		c.updateSlashState()
+		c.list.SetSize(max(0, c.width-2), max(0, c.height))
 		c.selectFirstSelectable()
 		c.list.ScrollToSelected()
 		return
@@ -518,6 +910,74 @@ func (c *Completions) selectFirstSelectable() {
 	c.list.SetSelected(-1)
 }
 
+// updateSlashState widens the shared name column for the visible entries
+// and refreshes each row's inline action badge for the current query.
+func (c *Completions) updateSlashState() {
+	if !c.slashCard {
+		return
+	}
+	nameCol := slashNameColumn
+	for _, item := range c.filtered {
+		ci, ok := item.(*CompletionItem)
+		if !ok || ci.slash == nil {
+			continue
+		}
+		nameCol = max(nameCol, ansi.StringWidth(ci.slash.name))
+	}
+	apply := func(item *CompletionItem) {
+		if item.slash == nil {
+			return
+		}
+		item.slash.nameCol = nameCol
+		item.slash.action = c.slashActionFor(item)
+	}
+	for _, item := range c.allItems {
+		if ci, ok := item.(*CompletionItem); ok {
+			apply(ci)
+		}
+	}
+	for _, ci := range c.recentItems {
+		apply(ci)
+	}
+}
+
+// slashActionFor returns the inline action badge for an item given the
+// current query: an exact argument/name executes; otherwise the label names
+// the insertion action.
+func (c *Completions) slashActionFor(ci *CompletionItem) string {
+	query := strings.TrimSpace(c.query)
+	switch v := ci.Value().(type) {
+	case SlashArgumentCompletionValue:
+		if query != "" && strings.EqualFold(v.Value, query) {
+			return "执行"
+		}
+		return "补全"
+	case SlashCommandCompletionValue:
+		if query != "" && slashNameExact(v, query) {
+			return "执行"
+		}
+		return "插入"
+	case SkillCompletionValue:
+		if query != "" && strings.EqualFold(v.Name, query) {
+			return "执行"
+		}
+		return "插入"
+	}
+	return ""
+}
+
+func slashNameExact(v SlashCommandCompletionValue, query string) bool {
+	if strings.EqualFold(v.Name, query) {
+		return true
+	}
+	for _, alias := range v.Aliases {
+		if alias != "" && strings.EqualFold(alias, query) {
+			return true
+		}
+	}
+	return false
+}
+
 // selectedSelectable reports whether the current selection is a completion
 // entry rather than a heading.
 func (c *Completions) selectedSelectable() bool {
@@ -549,13 +1009,39 @@ func (c *Completions) Update(msg tea.KeyPressMsg) (tea.Msg, bool) {
 		c.selectNext()
 		return nil, true
 
+	case key.Matches(msg, c.keyMap.PageUp):
+		c.moveSelectionPage(-1)
+		return nil, true
+
+	case key.Matches(msg, c.keyMap.PageDown):
+		c.moveSelectionPage(1)
+		return nil, true
+
+	case key.Matches(msg, c.keyMap.Home):
+		c.selectFirstSelectable()
+		c.list.ScrollToSelected()
+		return nil, true
+
+	case key.Matches(msg, c.keyMap.End):
+		c.selectLastSelectable()
+		c.list.ScrollToSelected()
+		return nil, true
+
+	case key.Matches(msg, c.keyMap.NextSection):
+		c.selectAdjacentSection(1)
+		return nil, true
+
+	case key.Matches(msg, c.keyMap.PrevSection):
+		c.selectAdjacentSection(-1)
+		return nil, true
+
 	case key.Matches(msg, c.keyMap.UpInsert):
 		c.selectPrev()
-		return c.selectCurrent(true), true
+		return c.selectCurrent(true, false), true
 
 	case key.Matches(msg, c.keyMap.DownInsert):
 		c.selectNext()
-		return c.selectCurrent(true), true
+		return c.selectCurrent(true, false), true
 
 	case key.Matches(msg, c.keyMap.Select):
 		if !c.HasItems() {
@@ -564,7 +1050,14 @@ func (c *Completions) Update(msg tea.KeyPressMsg) (tea.Msg, bool) {
 			c.Close()
 			return nil, false
 		}
-		return c.selectCurrent(false), true
+		return c.selectCurrent(false, c.selectedExactMatch()), true
+
+	case key.Matches(msg, c.keyMap.Insert):
+		if !c.HasItems() {
+			c.Close()
+			return nil, false
+		}
+		return c.selectCurrent(false, false), true
 
 	case key.Matches(msg, c.keyMap.Cancel):
 		c.Close()
@@ -612,8 +1105,153 @@ func (c *Completions) selectNext() {
 	c.list.ScrollToSelected()
 }
 
+// selectLastSelectable selects the last completion entry, skipping headings.
+func (c *Completions) selectLastSelectable() {
+	for i := len(c.filtered) - 1; i >= 0; i-- {
+		if _, ok := c.filtered[i].(*CompletionItem); ok {
+			c.list.SetSelected(i)
+			return
+		}
+	}
+	c.list.SetSelected(-1)
+}
+
+// moveSelectionPage moves the selection by one page in direction dir (-1 up,
+// 1 down), skipping non-selectable headings.
+func (c *Completions) moveSelectionPage(dir int) {
+	steps := max(1, c.height-1)
+	for range steps {
+		if dir < 0 {
+			c.selectPrev()
+		} else {
+			c.selectNext()
+		}
+	}
+}
+
+// MoveSelection moves the selection by delta selectable entries. Positive
+// values move down; negative values move up. It is used for mouse wheel
+// scrolling over the slash card.
+func (c *Completions) MoveSelection(delta int) {
+	if !c.open || delta == 0 {
+		return
+	}
+	steps := delta
+	if steps < 0 {
+		steps = -steps
+	}
+	steps = max(1, steps)
+	for range steps {
+		if delta > 0 {
+			c.selectNext()
+		} else {
+			c.selectPrev()
+		}
+	}
+}
+
+// ClickRow selects the visible content row at the given offset from the top
+// of the slash card's content area and returns the resulting selection
+// message, if any.
+func (c *Completions) ClickRow(row int) tea.Msg {
+	if !c.open || !c.slashCard || row < 0 {
+		return nil
+	}
+	start, end := c.list.VisibleItemIndices()
+	if row > end-start {
+		return nil
+	}
+	idx := start + row
+	if idx < 0 || idx >= len(c.filtered) {
+		return nil
+	}
+	if _, ok := c.filtered[idx].(*CompletionItem); !ok {
+		return nil
+	}
+	c.list.SetSelected(idx)
+	return c.selectCurrent(false, c.selectedExactMatch())
+}
+
+// selectAdjacentSection jumps to the first selectable item of the next or
+// previous section, wrapping around. It is a no-op when there is only one
+// section or no selection.
+func (c *Completions) selectAdjacentSection(dir int) {
+	if !c.selectedSelectable() {
+		return
+	}
+	current, ok := c.filtered[c.list.Selected()].(*CompletionItem)
+	if !ok {
+		return
+	}
+	var sections []string
+	seen := make(map[string]struct{})
+	for _, item := range c.filtered {
+		ci, ok := item.(*CompletionItem)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[ci.section]; dup {
+			continue
+		}
+		seen[ci.section] = struct{}{}
+		sections = append(sections, ci.section)
+	}
+	if len(sections) < 2 {
+		return
+	}
+	idx := slices.Index(sections, current.section)
+	if idx < 0 {
+		return
+	}
+	next := (idx + dir + len(sections)) % len(sections)
+	if next == idx {
+		return
+	}
+	target := sections[next]
+	for i, item := range c.filtered {
+		ci, ok := item.(*CompletionItem)
+		if ok && ci.section == target {
+			c.list.SetSelected(i)
+			c.list.ScrollToSelected()
+			return
+		}
+	}
+}
+
+// selectedExactMatch reports whether the current query exactly names the
+// selected slash command (or one of its aliases) or skill.
+func (c *Completions) selectedExactMatch() bool {
+	if !c.selectedSelectable() {
+		return false
+	}
+	item, ok := c.filtered[c.list.Selected()].(*CompletionItem)
+	if !ok {
+		return false
+	}
+	query := strings.TrimSpace(c.query)
+	if query == "" {
+		return false
+	}
+	switch v := item.Value().(type) {
+	case SlashCommandCompletionValue:
+		if strings.EqualFold(v.Name, query) {
+			return true
+		}
+		for _, alias := range v.Aliases {
+			if strings.EqualFold(alias, query) {
+				return true
+			}
+		}
+	case SkillCompletionValue:
+		return strings.EqualFold(v.Name, query)
+	case SlashArgumentCompletionValue:
+		return strings.EqualFold(v.Value, query)
+	}
+	return false
+}
+
 // selectCurrent returns a command with the currently selected item.
-func (c *Completions) selectCurrent(keepOpen bool) tea.Msg {
+func (c *Completions) selectCurrent(keepOpen, execute bool) tea.Msg {
 	items := c.filtered
 	if len(items) == 0 {
 		return nil
@@ -638,21 +1276,31 @@ func (c *Completions) selectCurrent(keepOpen bool) tea.Msg {
 		return SelectionMsg[ResourceCompletionValue]{
 			Value:    item,
 			KeepOpen: keepOpen,
+			Execute:  execute,
 		}
 	case FileCompletionValue:
 		return SelectionMsg[FileCompletionValue]{
 			Value:    item,
 			KeepOpen: keepOpen,
+			Execute:  execute,
 		}
 	case SkillCompletionValue:
 		return SelectionMsg[SkillCompletionValue]{
 			Value:    item,
 			KeepOpen: keepOpen,
+			Execute:  execute,
 		}
 	case SlashCommandCompletionValue:
 		return SelectionMsg[SlashCommandCompletionValue]{
 			Value:    item,
 			KeepOpen: keepOpen,
+			Execute:  execute,
+		}
+	case SlashArgumentCompletionValue:
+		return SelectionMsg[SlashArgumentCompletionValue]{
+			Value:    item,
+			KeepOpen: keepOpen,
+			Execute:  execute,
 		}
 	default:
 		return nil
@@ -664,15 +1312,14 @@ func (c *Completions) Render() string {
 	if !c.open {
 		return ""
 	}
+	if c.slashCard {
+		return c.renderSlashCard()
+	}
 
 	items := c.filtered
 	if len(items) == 0 {
 		return ""
 	}
-	if c.slashCard {
-		return c.renderSlashCard()
-	}
-
 	return c.list.List.Render()
 }
 

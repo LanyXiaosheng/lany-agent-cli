@@ -712,10 +712,12 @@ type Styles struct {
 		Focused lipgloss.Style
 		Match   lipgloss.Style
 
-		// Slash command card. Card and SelectedRow carry the card and
-		// selected-row backgrounds; the remaining styles are foreground
-		// roles layered over them.
+		// Slash command card. Card, CardHeader, CardFooter and SelectedRow
+		// carry the tinted panel, band, and selected-row backgrounds; the
+		// remaining styles are foreground roles layered over them.
 		Card        lipgloss.Style
+		CardHeader  lipgloss.Style // Tinted header band for the slash card top row.
+		CardFooter  lipgloss.Style // Tinted footer band for the slash card footer row.
 		Border      lipgloss.Style
 		Title       lipgloss.Style
 		TitleInfo   lipgloss.Style
@@ -725,6 +727,8 @@ type Styles struct {
 		Hint        lipgloss.Style
 		Description lipgloss.Style
 		Accent      lipgloss.Style
+		Skill       lipgloss.Style // Secondary-color accent for skill section labels and counts.
+		Action      lipgloss.Style // Inline action badge on the focused slash row.
 		SelectedRow lipgloss.Style
 		FooterKey   lipgloss.Style
 		FooterDesc  lipgloss.Style

@@ -9,9 +9,16 @@ type KeyMap struct {
 	Down,
 	Up,
 	Select,
-	Cancel key.Binding
+	Insert,
+	Cancel,
+	PageUp,
+	PageDown,
+	Home,
+	End key.Binding
 	DownInsert,
-	UpInsert key.Binding
+	UpInsert,
+	NextSection,
+	PrevSection key.Binding
 }
 
 // DefaultKeyMap returns the default key bindings for completions.
@@ -26,12 +33,32 @@ func DefaultKeyMap() KeyMap {
 			key.WithHelp("up", "move up"),
 		),
 		Select: key.NewBinding(
-			key.WithKeys("enter", "tab", "ctrl+y"),
+			key.WithKeys("enter"),
 			key.WithHelp("enter", "select"),
+		),
+		Insert: key.NewBinding(
+			key.WithKeys("tab", "ctrl+y"),
+			key.WithHelp("tab", "insert"),
 		),
 		Cancel: key.NewBinding(
 			key.WithKeys("esc", "alt+esc"),
 			key.WithHelp("esc", "cancel"),
+		),
+		PageUp: key.NewBinding(
+			key.WithKeys("pgup"),
+			key.WithHelp("pgup", "page up"),
+		),
+		PageDown: key.NewBinding(
+			key.WithKeys("pgdown"),
+			key.WithHelp("pgdown", "page down"),
+		),
+		Home: key.NewBinding(
+			key.WithKeys("home"),
+			key.WithHelp("home", "first"),
+		),
+		End: key.NewBinding(
+			key.WithKeys("end"),
+			key.WithHelp("end", "last"),
 		),
 		DownInsert: key.NewBinding(
 			key.WithKeys("ctrl+n"),
@@ -41,6 +68,14 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("ctrl+p"),
 			key.WithHelp("ctrl+p", "insert previous"),
 		),
+		NextSection: key.NewBinding(
+			key.WithKeys("alt+down"),
+			key.WithHelp("alt+down", "next group"),
+		),
+		PrevSection: key.NewBinding(
+			key.WithKeys("alt+up"),
+			key.WithHelp("alt+up", "previous group"),
+		),
 	}
 }
 
@@ -49,7 +84,12 @@ func (k KeyMap) KeyBindings() []key.Binding {
 	return []key.Binding{
 		k.Down,
 		k.Up,
+		k.PageDown,
+		k.PageUp,
+		k.Home,
+		k.End,
 		k.Select,
+		k.Insert,
 		k.Cancel,
 	}
 }

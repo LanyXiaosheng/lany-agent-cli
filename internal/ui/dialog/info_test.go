@@ -42,3 +42,24 @@ func TestInfoDialogEmptyRowsStillDraws(t *testing.T) {
 	rendered := ansi.Strip(strings.Join(lines, "\n"))
 	require.Contains(t, rendered, "空")
 }
+
+func TestInfoDialogCustomIDAndLiveRows(t *testing.T) {
+	t.Parallel()
+
+	d := NewInfoWithID(newPickerTestCommon(), UsageInfoID, "用量与配额", []InfoRow{
+		{Label: "配额", Value: "正在刷新配额…"},
+	})
+	require.Equal(t, UsageInfoID, d.ID())
+
+	before := ansi.Strip(strings.Join(drawFits(t, d, 60, 15), "\n"))
+	require.Contains(t, before, "正在刷新配额…")
+
+	d.SetRows([]InfoRow{
+		{Label: "配额", Value: "剩余 42"},
+	})
+	after := ansi.Strip(strings.Join(drawFits(t, d, 60, 15), "\n"))
+	require.Contains(t, after, "剩余 42")
+	require.NotContains(t, after, "正在刷新配额…")
+
+	require.Equal(t, InfoID, NewInfo(newPickerTestCommon(), "t", nil).ID())
+}

@@ -61,6 +61,10 @@ func (w *AppWorkspace) ListSessions(ctx context.Context) ([]session.Session, err
 	return w.app.Sessions.List(ctx)
 }
 
+func (w *AppWorkspace) SearchSessions(ctx context.Context, query string) ([]proto.SessionSearchHit, error) {
+	return w.app.SearchSessions(ctx, query)
+}
+
 func (w *AppWorkspace) SaveSession(ctx context.Context, sess session.Session) (session.Session, error) {
 	return w.app.Sessions.Save(ctx, sess)
 }
@@ -236,6 +240,13 @@ func (w *AppWorkspace) AgentQueuedPromptsList(sessionID string) []string {
 		return nil
 	}
 	return w.app.Agent().QueuedPromptsList(sessionID)
+}
+
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	if w.app.Agent() == nil {
+		return "", false
+	}
+	return w.app.Agent().RemoveQueuedPrompt(sessionID, index)
 }
 
 func (w *AppWorkspace) AgentClearQueue(sessionID string) {

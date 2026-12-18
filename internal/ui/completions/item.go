@@ -34,8 +34,18 @@ type SkillCompletionValue struct {
 // completion value.
 type SlashCommandCompletionValue struct {
 	Name         string
+	Aliases      []string
 	Description  string
 	ArgumentHint string
+}
+
+// SlashArgumentCompletionValue represents one selectable argument value for
+// a command that accepts an enumerated argument, such as /effort.
+type SlashArgumentCompletionValue struct {
+	Command     string
+	Value       string
+	Description string
+	Current     bool
 }
 
 // CompletionItem represents an item in the completions list.
@@ -142,7 +152,7 @@ func (c *CompletionItem) setSlashStyles(s SlashStyles) {
 // Render implements [list.Item].
 func (c *CompletionItem) Render(width int) string {
 	if c.slash != nil {
-		return renderSlashItem(c.slash, c.focused, width)
+		return renderSlashItem(c.slash, c.focused, width, c.match)
 	}
 	return renderItem(
 		c.normalStyle,
@@ -264,7 +274,6 @@ type sectionHeaderItem struct {
 	style lipgloss.Style
 
 	slash       bool
-	rule        bool
 	slashStyles SlashStyles
 }
 
@@ -276,12 +285,11 @@ func newSectionHeaderItem(title string, normalStyle lipgloss.Style) *sectionHead
 	}
 }
 
-func newSlashSectionHeaderItem(title string, slashStyles SlashStyles, withRule bool) *sectionHeaderItem {
+func newSlashSectionHeaderItem(title string, slashStyles SlashStyles) *sectionHeaderItem {
 	return &sectionHeaderItem{
 		Versioned:   list.NewVersioned(),
 		title:       title,
 		slash:       true,
-		rule:        withRule,
 		slashStyles: slashStyles,
 	}
 }
@@ -311,7 +319,7 @@ func (h *sectionHeaderItem) setSlashStyles(s SlashStyles) {
 // Render implements [list.Item].
 func (h *sectionHeaderItem) Render(width int) string {
 	if h.slash {
-		return renderSlashSectionHeader(h.title, h.rule, h.slashStyles, width)
+		return renderSlashSectionHeader(h.title, h.slashStyles, width)
 	}
 	return h.style.Padding(0, 1).Width(width).Render(h.title)
 }

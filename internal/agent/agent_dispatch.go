@@ -39,7 +39,7 @@ const (
 // Nobody is left to read a report then, so none is written; the next run on
 // the parent session finds the dispatch unanswered and reports it as
 // interrupted instead.
-const stopForShutdown = "Crush is shutting down"
+const stopForShutdown = "LANY is shutting down"
 
 type AgentDispatchParams struct {
 	Prompt string `json:"prompt" description:"The task for the subagent to perform"`

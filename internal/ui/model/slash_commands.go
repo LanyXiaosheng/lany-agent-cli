@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/completions"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
@@ -43,14 +46,26 @@ var slashCommands = []slashCommand{
 	{
 		Name:         "compact",
 		Aliases:      []string{"summarize", "compress"},
-		Description:  "压缩会话上下文",
-		ArgumentHint: "[说明]",
+		Description:  "压缩会话上下文（加 preview 可先预览）",
+		ArgumentHint: "[preview] [说明]",
 		Run:          (*UI).runSlashCompact,
 	},
 	{
 		Name:        "context",
-		Description: "查看上下文窗口与 Token 用量",
+		Description: "查看上下文窗口、自动压缩阈值与 Token 用量",
 		Run:         (*UI).runSlashContext,
+	},
+	{
+		Name:         "autocompact",
+		Aliases:      []string{"autosummarize"},
+		Description:  "查看或设置自动压缩阈值 / 开关",
+		ArgumentHint: "[on|off|1-99%|default]",
+		Run:          (*UI).runSlashAutocompact,
+	},
+	{
+		Name:        "restore",
+		Description: "恢复上一次压缩前的对话",
+		Run:         (*UI).runSlashRestore,
 	},
 	{
 		Name:        "usage",
@@ -103,6 +118,26 @@ var slashCommands = []slashCommand{
 		Description: "切换主题配色",
 		Run:         (*UI).runSlashTheme,
 	},
+	{
+		Name:         "retry",
+		Aliases:      []string{"again"},
+		Description:  "重试上一条用户消息（加 edit 可先编辑）",
+		ArgumentHint: "[edit]",
+		Run:          (*UI).runSlashRetry,
+	},
+	{
+		Name:         "history",
+		Aliases:      []string{"hist"},
+		Description:  "模糊搜索历史提示并载入输入框",
+		ArgumentHint: "[关键词]",
+		Run:          (*UI).runSlashHistory,
+	},
+	{
+		Name:         "export",
+		Description:  "导出当前会话为 Markdown 或 JSON 文件",
+		ArgumentHint: "[md|json] [路径]",
+		Run:          (*UI).runSlashExport,
+	},
 }
 
 // matches reports whether name is this command's name or one of its aliases.
@@ -152,6 +187,7 @@ func (m *UI) slashCompletionValues() ([]completions.SlashCommandCompletionValue,
 		}
 		commands = append(commands, completions.SlashCommandCompletionValue{
 			Name:         cmd.Name,
+			Aliases:      append([]string(nil), cmd.Aliases...),
 			Description:  cmd.Description,
 			ArgumentHint: cmd.ArgumentHint,
 		})
@@ -163,7 +199,7 @@ func (m *UI) slashCompletionValues() ([]completions.SlashCommandCompletionValue,
 // and user-invocable skills currently available.
 func (m *UI) setSlashCompletions() {
 	commands, skills := m.slashCompletionValues()
-	m.completions.SetSlashCompletions(commands, skills)
+	m.completions.SetSlashCompletionsWithRecent(m.slashRecent, commands, skills)
 }
 
 // slashCardStyles maps the active theme's slash card styles into the
@@ -175,6 +211,8 @@ func slashCardStyles(t *styles.Styles) completions.SlashStyles {
 	c := t.Completions
 	return completions.SlashStyles{
 		Card:        c.Card,
+		CardHeader:  c.CardHeader,
+		CardFooter:  c.CardFooter,
 		Border:      c.Border,
 		Title:       c.Title,
 		TitleInfo:   c.TitleInfo,
@@ -184,6 +222,8 @@ func slashCardStyles(t *styles.Styles) completions.SlashStyles {
 		Hint:        c.Hint,
 		Description: c.Description,
 		Accent:      c.Accent,
+		Skill:       c.Skill,
+		Action:      c.Action,
 		SelectedRow: c.SelectedRow,
 		FooterKey:   c.FooterKey,
 		FooterDesc:  c.FooterDesc,
@@ -199,7 +239,7 @@ func (m *UI) insertSlashCommandCompletion(cmd completions.SlashCommandCompletion
 // runSlashClear starts a new session, matching the Ctrl+N behavior.
 func (m *UI) runSlashClear(string) tea.Cmd {
 	if m.isAgentBusy() {
-		return util.ReportWarn("Agent is busy, please wait before starting a new session...")
+		return util.ReportWarn("正在执行当前任务，请稍后再新建会话")
 	}
 	if cmd := m.newSession(); cmd != nil {
 		return cmd
@@ -208,16 +248,33 @@ func (m *UI) runSlashClear(string) tea.Cmd {
 }
 
 // runSlashCompact compacts the active session with optional instructions.
+// Leading "preview" (or --preview) stages the checkpoint first instead of
+// applying it, matching the palette's preview action.
 func (m *UI) runSlashCompact(args string) tea.Cmd {
 	if !m.hasSession() {
 		return util.ReportInfo("当前没有可压缩的会话")
 	}
 	if m.isAgentBusy() {
-		return util.ReportWarn("Agent is busy, please wait before summarizing session...")
+		return util.ReportWarn("正在执行当前任务，请稍后再压缩会话")
 	}
 	sessionID := m.session.ID
 	instructions := strings.TrimSpace(args)
+	preview := false
+	if rest, ok := strings.CutPrefix(instructions, "preview"); ok && (rest == "" || strings.HasPrefix(rest, " ")) {
+		preview = true
+		instructions = strings.TrimSpace(rest)
+	} else if rest, ok := strings.CutPrefix(instructions, "--preview"); ok {
+		preview = true
+		instructions = strings.TrimSpace(rest)
+	}
 	return func() tea.Msg {
+		if preview {
+			result, err := m.com.Workspace.AgentSummarizePreview(context.Background(), sessionID, instructions)
+			if err != nil {
+				return util.ReportError(err)()
+			}
+			return previewCheckpointMsg{preview: result}
+		}
 		if err := m.com.Workspace.AgentSummarize(context.Background(), sessionID, instructions); err != nil {
 			return util.ReportError(err)()
 		}
@@ -225,10 +282,91 @@ func (m *UI) runSlashCompact(args string) tea.Cmd {
 	}
 }
 
-// runSlashContext opens a read-only info dialog with context usage details.
+// runSlashContext opens the live context usage dialog.
 func (m *UI) runSlashContext(string) tea.Cmd {
-	m.dialog.OpenDialog(dialog.NewInfo(m.com, "上下文用量", m.contextInfoRows()))
+	rows := m.contextInfoRows()
+	if existing, ok := m.dialog.Dialog(dialog.ContextInfoID).(*dialog.Info); ok {
+		existing.SetRows(rows)
+		m.dialog.BringToFront(dialog.ContextInfoID)
+	} else {
+		m.dialog.OpenDialog(dialog.NewInfoWithID(m.com, dialog.ContextInfoID, "上下文用量", rows))
+	}
 	return nil
+}
+
+// refreshContextInfoDialog keeps the /context dialog current while session
+// counters change or the auto-compaction policy is edited.
+func (m *UI) refreshContextInfoDialog() {
+	if info, ok := m.dialog.Dialog(dialog.ContextInfoID).(*dialog.Info); ok {
+		info.SetRows(m.contextInfoRows())
+	}
+}
+
+// runSlashAutocompact reads or changes the automatic compaction policy. It
+// writes the same options keys as the config file so the change survives
+// restarts and reaches the agent's live config immediately.
+func (m *UI) runSlashAutocompact(args string) tea.Cmd {
+	arg := strings.ToLower(strings.TrimSpace(args))
+	if arg == "" {
+		return util.ReportInfo("自动压缩：" + m.autoCompactSummary())
+	}
+	ws := m.com.Workspace
+	if ws == nil {
+		return util.ReportError(errors.New("workspace not initialized"))
+	}
+	switch arg {
+	case "on", "true", "enable", "开":
+		if err := ws.SetConfigField(config.ScopeGlobal, "options.disable_auto_summarize", false); err != nil {
+			return util.ReportError(err)
+		}
+		m.refreshContextInfoDialog()
+		return util.ReportInfo("自动压缩已开启：" + m.autoCompactSummary())
+	case "off", "false", "disable", "关":
+		if err := ws.SetConfigField(config.ScopeGlobal, "options.disable_auto_summarize", true); err != nil {
+			return util.ReportError(err)
+		}
+		m.refreshContextInfoDialog()
+		return util.ReportInfo("自动压缩已关闭")
+	case "default", "auto", "reset", "默认":
+		if err := ws.RemoveConfigField(config.ScopeGlobal, "options.auto_summarize_threshold"); err != nil {
+			return util.ReportError(err)
+		}
+		m.refreshContextInfoDialog()
+		return util.ReportInfo("自动压缩已恢复默认阈值：" + m.autoCompactSummary())
+	}
+	value := strings.TrimSuffix(arg, "%")
+	percent, err := strconv.Atoi(value)
+	if err != nil || percent < 1 || percent > 99 {
+		return util.ReportWarn("用法：/autocompact on | off | 1-99% | default")
+	}
+	if err := ws.SetConfigFields(config.ScopeGlobal, map[string]any{
+		"options.auto_summarize_threshold": percent,
+		"options.disable_auto_summarize":   false,
+	}); err != nil {
+		return util.ReportError(err)
+	}
+	m.refreshContextInfoDialog()
+	return util.ReportInfo(fmt.Sprintf("自动压缩阈值已设为 %d%%（%s）", percent, m.autoCompactSummary()))
+}
+
+// runSlashRestore undoes the most recent compaction of the active session.
+func (m *UI) runSlashRestore(string) tea.Cmd {
+	if !m.hasSession() {
+		return util.ReportInfo("当前没有可恢复的会话")
+	}
+	if m.isAgentBusy() {
+		return util.ReportWarn("正在执行当前任务，请稍后再恢复压缩")
+	}
+	sessionID := m.session.ID
+	return tea.Sequence(
+		func() tea.Msg {
+			if err := m.com.Workspace.AgentRestoreSummarize(context.Background(), sessionID); err != nil {
+				return util.ReportError(err)()
+			}
+			return util.NewInfoMsg("已恢复上一次压缩前的对话")
+		},
+		m.loadSession(sessionID),
+	)
 }
 
 // contextInfoRows builds the rows shown by /context.
@@ -273,7 +411,23 @@ func (m *UI) contextInfoRows() []dialog.InfoRow {
 			dialog.InfoRow{Label: "剩余上下文", Value: humanize.Comma(max(int64(0), window-used))},
 		)
 	} else {
-		rows = append(rows, dialog.InfoRow{Label: "上下文窗口", Value: "未知"})
+		rows = append(rows, dialog.InfoRow{Label: "上下文窗口", Value: "未知（不会自动压缩）"})
+	}
+	rows = append(rows, dialog.InfoRow{Label: "自动压缩", Value: m.autoCompactSummary()})
+	if window > 0 {
+		disabled, _ := autoSummarizeOptions(m.com.Config())
+		if disabled {
+			rows = append(rows, dialog.InfoRow{Label: "压缩触发阈值", Value: "已关闭"})
+		} else if trigger := m.contextTriggerTokens(); trigger > 0 {
+			triggerPercent := float64(trigger) / float64(window) * 100
+			value := fmt.Sprintf("%s（%.0f%%）", humanize.Comma(trigger), triggerPercent)
+			if used >= trigger {
+				value += " · 已到达，下轮自动压缩"
+			} else {
+				value += " · 还差 " + humanize.Comma(trigger-used)
+			}
+			rows = append(rows, dialog.InfoRow{Label: "压缩触发阈值", Value: value})
+		}
 	}
 	rows = append(rows, dialog.InfoRow{Label: "会话费用", Value: fmt.Sprintf("$%.4f", m.session.Cost)})
 
@@ -293,20 +447,35 @@ func (m *UI) contextInfoRows() []dialog.InfoRow {
 }
 
 // runSlashUsage opens a read-only info dialog with session token/cost data
-// and the provider's cached quota meters. An empty cache triggers a fetch.
+// and the provider's cached quota meters, then refreshes the quota in the
+// background. The dialog updates in place when the fetch lands.
 func (m *UI) runSlashUsage(string) tea.Cmd {
-	m.dialog.OpenDialog(dialog.NewInfo(m.com, "用量与配额", m.usageInfoRows()))
-	if len(m.usageForCurrentModel()) == 0 {
-		if _, ok := m.usageProviderConfig(); ok {
-			return m.fetchUsage()
-		}
+	rows := m.usageInfoRows()
+	if existing, ok := m.dialog.Dialog(dialog.UsageInfoID).(*dialog.Info); ok {
+		existing.SetRows(rows)
+		m.dialog.BringToFront(dialog.UsageInfoID)
+	} else {
+		m.dialog.OpenDialog(dialog.NewInfoWithID(m.com, dialog.UsageInfoID, "用量与配额", rows))
+	}
+	if cmd := m.fetchUsage(); cmd != nil {
+		m.usageLoading = true
+		m.refreshUsageInfoDialog()
+		return cmd
 	}
 	return nil
 }
 
+// refreshUsageInfoDialog rebuilds the /usage dialog rows when it is open so
+// quota fetches land without reopening the dialog.
+func (m *UI) refreshUsageInfoDialog() {
+	if info, ok := m.dialog.Dialog(dialog.UsageInfoID).(*dialog.Info); ok {
+		info.SetRows(m.usageInfoRows())
+	}
+}
+
 // usageInfoRows builds the rows shown by /usage.
 func (m *UI) usageInfoRows() []dialog.InfoRow {
-	rows := make([]dialog.InfoRow, 0, 8)
+	rows := make([]dialog.InfoRow, 0, 10)
 	if model, ok := m.currentModel(); ok {
 		name := cmp.Or(model.CatwalkCfg.Name, model.ModelCfg.Model, "未知模型")
 		rows = append(rows, dialog.InfoRow{Label: "当前模型", Value: name})
@@ -325,9 +494,19 @@ func (m *UI) usageInfoRows() []dialog.InfoRow {
 		for _, meter := range meters {
 			rows = append(rows, usageMeterRow(meter))
 		}
+		if m.usageErr != "" {
+			rows = append(rows, dialog.InfoRow{Label: "配额状态", Value: "刷新失败，显示上次缓存"})
+		}
 	default:
 		if _, ok := m.usageProviderConfig(); ok {
-			rows = append(rows, dialog.InfoRow{Label: "配额", Value: "暂无缓存数据，已触刷新；稍后可再次输入 /usage"})
+			switch {
+			case m.usageLoading:
+				rows = append(rows, dialog.InfoRow{Label: "配额", Value: "正在刷新配额…"})
+			case m.usageErr != "":
+				rows = append(rows, dialog.InfoRow{Label: "配额", Value: "刷新失败：" + m.usageErr})
+			default:
+				rows = append(rows, dialog.InfoRow{Label: "配额", Value: "暂无缓存数据"})
+			}
 		} else {
 			rows = append(rows, dialog.InfoRow{Label: "配额", Value: "当前提供商未声明用量查询接口"})
 		}
@@ -374,6 +553,86 @@ func usageResetText(resetAt time.Time) string {
 	}
 }
 
+// retryPromptMsg carries the last user prompt fetched for /retry.
+type retryPromptMsg struct {
+	sessionID   string
+	prompt      string
+	attachments []message.Attachment
+	edit        bool
+	found       bool
+	err         error
+}
+
+// runSlashRetry re-sends the last user prompt in the active session, or with
+// "edit" loads it into the editor first so it can be changed before sending.
+func (m *UI) runSlashRetry(args string) tea.Cmd {
+	if !m.hasSession() {
+		return util.ReportInfo("当前没有可重试的会话")
+	}
+	edit := strings.EqualFold(strings.TrimSpace(args), "edit")
+	if !edit && m.isAgentBusy() {
+		return util.ReportWarn("正在执行当前任务，请稍后再重试")
+	}
+	sessionID := m.session.ID
+	ws := m.com.Workspace
+	return func() tea.Msg {
+		msgs, err := ws.ListUserMessages(context.Background(), sessionID)
+		if err != nil {
+			return retryPromptMsg{sessionID: sessionID, edit: edit, err: err}
+		}
+		for i := range msgs {
+			msg := &msgs[i]
+			if !msg.IsPrompt() || msg.Content().Hidden {
+				continue
+			}
+			text := msg.Content().Text
+			attachments := attachmentsFromMessage(msg)
+			if strings.TrimSpace(text) == "" && len(attachments) == 0 {
+				continue
+			}
+			return retryPromptMsg{
+				sessionID:   sessionID,
+				prompt:      text,
+				attachments: attachments,
+				edit:        edit,
+				found:       true,
+			}
+		}
+		return retryPromptMsg{sessionID: sessionID, edit: edit}
+	}
+}
+
+// attachmentsFromMessage reconstructs user attachments stored as binary
+// content parts on a persisted prompt.
+func attachmentsFromMessage(msg *message.Message) []message.Attachment {
+	var attachments []message.Attachment
+	for _, bc := range msg.BinaryContent() {
+		if len(bc.Data) == 0 {
+			continue
+		}
+		name := bc.Path
+		if name != "" {
+			name = filepath.Base(name)
+		}
+		attachments = append(attachments, message.Attachment{
+			FilePath: bc.Path,
+			FileName: name,
+			MimeType: bc.MIMEType,
+			Content:  bc.Data,
+		})
+	}
+	return attachments
+}
+
+// runSlashHistory opens the fuzzy prompt history picker.
+func (m *UI) runSlashHistory(args string) tea.Cmd {
+	if len(m.promptHistory.messages) == 0 {
+		return util.ReportInfo("暂无历史提示")
+	}
+	m.dialog.OpenDialog(dialog.NewHistory(m.com, m.promptHistory.messages, args))
+	return nil
+}
+
 // runSlashModel opens the model picker.
 func (m *UI) runSlashModel(string) tea.Cmd {
 	return m.openDialog(dialog.ModelsID)
@@ -385,7 +644,7 @@ func (m *UI) runSlashModel(string) tea.Cmd {
 func (m *UI) runSlashEffort(args string) tea.Cmd {
 	agentModel, ok := m.currentModel()
 	if !ok {
-		return util.ReportError(errors.New("model configuration not found"))
+		return util.ReportError(errors.New("未找到当前模型配置"))
 	}
 	if !agentModel.CatwalkCfg.CanReason() {
 		return util.ReportInfo("当前模型不支持推理强度或深度思考设置")

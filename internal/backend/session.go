@@ -42,6 +42,16 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceID string) ([]sessi
 	return ws.Sessions.List(ctx)
 }
 
+// SearchSessions searches session titles and message content in a workspace.
+func (b *Backend) SearchSessions(ctx context.Context, workspaceID, query string) ([]proto.SessionSearchHit, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	return ws.SearchSessions(ctx, query)
+}
+
 // GetAgentSession returns session metadata with the agent's busy
 // status.
 func (b *Backend) GetAgentSession(ctx context.Context, workspaceID, sessionID string) (proto.AgentSession, error) {

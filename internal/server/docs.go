@@ -8,7 +8,7 @@ import (
 
 // apiInfo is the top-level metadata for the Crush API documentation.
 var apiInfo = apigen.Info{
-	Title:   "Crush API",
+	Title:   "LANY API",
 	Version: "1.0",
 }
 

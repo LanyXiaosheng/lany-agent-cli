@@ -136,9 +136,9 @@ func Write(w io.Writer, r Result) error {
 		data.Title = "Authorization failed — Crush"
 		data.Kind = "failed"
 		data.Heading = "Authorization failed"
-		data.Detail = "Crush was not granted access to"
+		data.Detail = "LANY was not granted access to"
 		if r.Subject == "" {
-			data.Detail = "Crush was not granted access."
+			data.Detail = "LANY was not granted access."
 		}
 		// A failed page keeps itself open: the reader needs the reason,
 		// and closing the tab out from under them would take it away.
@@ -147,9 +147,9 @@ func Write(w io.Writer, r Result) error {
 		data.Title = "Authorized — Crush"
 		data.Kind = "ok"
 		data.Heading = "You’re all set"
-		data.Detail = "Crush is now connected to"
+		data.Detail = "LANY is now connected to"
 		if r.Subject == "" {
-			data.Detail = "Crush is now connected."
+			data.Detail = "LANY is now connected."
 		}
 		// Replaced by the countdown as soon as the script runs, so this
 		// text is what a reader without JavaScript is left with.

@@ -11,8 +11,16 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// InfoID is the identifier for the read-only info dialog.
-const InfoID = "info"
+const (
+	// InfoID is the identifier for the read-only info dialog.
+	InfoID = "info"
+	// UsageInfoID identifies the /usage quota dialog so background quota
+	// refreshes can update its rows in place.
+	UsageInfoID = "usage-info"
+	// ContextInfoID identifies the /context dialog so session and config
+	// changes can keep its token meter current while it is open.
+	ContextInfoID = "context-info"
+)
 
 // infoDialogMaxWidth caps the info dialog so rows stay readable.
 const infoDialogMaxWidth = 68
@@ -28,6 +36,7 @@ type InfoRow struct {
 // dismisses it.
 type Info struct {
 	com    *common.Common
+	id     string
 	title  string
 	rows   []InfoRow
 	help   help.Model
@@ -44,8 +53,18 @@ var (
 
 // NewInfo creates a read-only info dialog with the given title and rows.
 func NewInfo(com *common.Common, title string, rows []InfoRow) *Info {
+	return NewInfoWithID(com, InfoID, title, rows)
+}
+
+// NewInfoWithID creates a read-only info dialog with a custom identifier so
+// callers can find and update it while it stays open.
+func NewInfoWithID(com *common.Common, id, title string, rows []InfoRow) *Info {
+	if id == "" {
+		id = InfoID
+	}
 	i := &Info{
 		com:   com,
+		id:    id,
 		title: title,
 		rows:  rows,
 	}
@@ -60,7 +79,13 @@ func NewInfo(com *common.Common, title string, rows []InfoRow) *Info {
 }
 
 // ID implements [Dialog].
-func (*Info) ID() string { return InfoID }
+func (i *Info) ID() string { return i.id }
+
+// SetRows replaces the dialog's content rows, used when background data
+// arrives while the dialog is open.
+func (i *Info) SetRows(rows []InfoRow) {
+	i.rows = rows
+}
 
 // HandleMsg implements [Dialog].
 func (i *Info) HandleMsg(msg tea.Msg) Action {

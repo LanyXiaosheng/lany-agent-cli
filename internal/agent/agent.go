@@ -68,6 +68,18 @@ func summarizeBuffer(contextWindow int64, percent int) int64 {
 	return contextWindow * int64(100-percent) / 100
 }
 
+// autoSummarizeSettings reads the live configuration when one is attached so
+// changing the threshold at runtime takes effect without rebuilding the
+// agent. Without a config store, the options captured at construction apply.
+func (a *sessionAgent) autoSummarizeSettings() (disabled bool, threshold int) {
+	if a.cfg != nil {
+		if cfg := a.cfg.Config(); cfg != nil && cfg.Options != nil {
+			return cfg.Options.DisableAutoSummarize, cfg.Options.GetAutoSummarizeThreshold()
+		}
+	}
+	return a.disableAutoSummarize, a.autoSummarizeThreshold
+}
+
 var userAgent = fmt.Sprintf("Charm-Crush/%s (https://charm.land/crush)", version.Version)
 
 // providerStoppedTurnMessage is the banner title recorded when a provider
@@ -218,6 +230,9 @@ type SessionAgent interface {
 	IsBusy() bool
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
+	// RemoveQueuedPrompt removes the index-th visible queued prompt for
+	// sessionID and returns its text. Hidden continuations are not counted.
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	ClearQueue(sessionID string)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, Model, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
@@ -1368,7 +1383,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		},
 		StopWhen: []fantasy.StopCondition{
 			func(_ []fantasy.StepResult) bool {
-				if a.disableAutoSummarize {
+				disabled, threshold := a.autoSummarizeSettings()
+				if disabled {
 					return false
 				}
 				// A context window of zero means unknown: custom and local
@@ -1378,11 +1394,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				// replaces the built-in reserve.
 				used := currentSession.PromptTokens + currentSession.CompletionTokens
 				cw := int64(largeModel.CatwalkCfg.ContextWindow)
-				if a.autoSummarizeThreshold > 0 {
-					if cw <= 0 || cw-used > summarizeBuffer(cw, a.autoSummarizeThreshold) {
-						return false
-					}
-				} else if !compaction.ShouldCompact(used, cw, call.MaxOutputTokens) {
+				if cw <= 0 {
+					return false
+				}
+				trigger := compaction.TriggerTokens(cw, call.MaxOutputTokens, threshold)
+				if trigger <= 0 || used < trigger {
 					return false
 				}
 				shouldSummarize = true
@@ -1420,8 +1436,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	// compaction cannot run or fails, the provider's error is reported as
 	// for any other failure.
 	overflowRetry := false
-	if err != nil && currentAssistant != nil && !call.overflowRetried &&
-		!a.disableAutoSummarize && isContextOverflow(err) {
+	if autoDisabled, _ := a.autoSummarizeSettings(); err != nil && currentAssistant != nil && !call.overflowRetried &&
+		!autoDisabled && isContextOverflow(err) {
 		slog.Warn("Provider rejected the request as too large, compacting",
 			"session_id", call.SessionID, "error", err)
 		a.activeRequests.Del(call.SessionID)
@@ -3290,6 +3306,50 @@ func (a *sessionAgent) QueuedPromptsList(sessionID string) []string {
 		}
 	}
 	return prompts
+}
+
+// RemoveQueuedPrompt removes one visible queued prompt. The removal is
+// ordered against dispatch by the session mutex, and dropped calls settle
+// exactly like a cleared queue so a waiting run caller is not left blocked.
+func (a *sessionAgent) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	if index < 0 {
+		return "", false
+	}
+	mu := a.sessionMu(sessionID)
+	mu.Lock()
+	queue, ok := a.messageQueue.Get(sessionID)
+	if !ok {
+		mu.Unlock()
+		return "", false
+	}
+	visible := 0
+	removeAt := -1
+	for i, call := range queue {
+		if call.HiddenUserMessage {
+			continue
+		}
+		if visible == index {
+			removeAt = i
+			break
+		}
+		visible++
+	}
+	if removeAt < 0 {
+		mu.Unlock()
+		return "", false
+	}
+	removed := queue[removeAt]
+	keep := make([]SessionAgentCall, 0, len(queue)-1)
+	keep = append(keep, queue[:removeAt]...)
+	keep = append(keep, queue[removeAt+1:]...)
+	if len(keep) == 0 {
+		a.messageQueue.Del(sessionID)
+	} else {
+		a.messageQueue.Set(sessionID, keep)
+	}
+	mu.Unlock()
+	a.settleDroppedCalls([]SessionAgentCall{removed})
+	return removed.Prompt, true
 }
 
 func (a *sessionAgent) SetTools(tools []fantasy.AgentTool) {

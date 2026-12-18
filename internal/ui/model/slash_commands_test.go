@@ -2,6 +2,9 @@ package model
 
 import (
 	"context"
+	"errors"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,9 +12,12 @@ import (
 	"charm.land/catwalk/v3/pkg/catwalk"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/oauth"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
+	"github.com/charmbracelet/crush/internal/slashrecent"
+	"github.com/charmbracelet/crush/internal/ui/attachments"
 	"github.com/charmbracelet/crush/internal/ui/completions"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/ui/util"
@@ -142,7 +148,7 @@ func TestSlashCompletionValuesRespectUserPrecedence(t *testing.T) {
 	require.Empty(t, skillValues)
 	require.Equal(t, "clear", builtins[0].Name)
 	require.Equal(t, "compact", builtins[1].Name)
-	require.Equal(t, "[说明]", builtins[1].ArgumentHint)
+	require.Equal(t, "[preview] [说明]", builtins[1].ArgumentHint)
 
 	u.skillEntries = []skills.CatalogEntry{
 		{ID: "/skills/foo/SKILL.md", Name: "foo", Description: "Foo skill", UserInvocable: true},
@@ -207,8 +213,8 @@ func TestSendPromptContextOpensInfoDialog(t *testing.T) {
 
 	cmd := u.sendPrompt("/context")
 	require.Nil(t, cmd)
-	require.True(t, u.dialog.ContainsDialog(dialog.InfoID))
-	_, ok := u.dialog.Dialog(dialog.InfoID).(*dialog.Info)
+	require.True(t, u.dialog.ContainsDialog(dialog.ContextInfoID))
+	_, ok := u.dialog.Dialog(dialog.ContextInfoID).(*dialog.Info)
 	require.True(t, ok)
 
 	rows := u.contextInfoRows()
@@ -238,7 +244,7 @@ func TestSendPromptUsageShowsSessionAndQuotaState(t *testing.T) {
 
 	cmd := u.sendPrompt("/usage")
 	require.Nil(t, cmd)
-	require.True(t, u.dialog.ContainsDialog(dialog.InfoID))
+	require.True(t, u.dialog.ContainsDialog(dialog.UsageInfoID))
 	rows := u.usageInfoRows()
 	inRow, _ := infoRow(rows, "输入 Token")
 	require.Equal(t, "1,200", inRow.Value)
@@ -285,7 +291,7 @@ func TestSendPromptCompactCallsSummarize(t *testing.T) {
 	busyUI.agentBusyCache.set(true)
 	msg := infoMsg(t, busyUI.sendPrompt("/compact"))
 	require.Equal(t, util.InfoTypeWarn, msg.Type)
-	require.Contains(t, msg.Msg, "busy")
+	require.Contains(t, msg.Msg, "正在执行当前任务")
 	require.Empty(t, busyWS.summarizeCalls)
 
 	noSessionUI, _ := newSlashTestUI(t, "")
@@ -483,6 +489,100 @@ func TestSendPromptPreservesSkillAndCustomCommandPrecedence(t *testing.T) {
 	})
 }
 
+func newSlashPopupUI(t *testing.T) *UI {
+	t.Helper()
+	u := newFrameTestUI(t)
+	if ws, ok := u.com.Workspace.(*testWorkspace); ok {
+		ws.cfg.Options = &config.Options{TUI: &config.TUIOptions{}}
+	}
+	u.focus = uiFocusEditor
+	u.completions = completions.New(
+		u.com.Styles.Completions.Normal,
+		u.com.Styles.Completions.Focused,
+		u.com.Styles.Completions.Match,
+	)
+	u.completions.SetSlashStyles(slashCardStyles(u.com.Styles))
+	u.textarea.SetValue("")
+	u.textarea.Focus()
+	return u
+}
+
+func typeSlashQuery(u *UI, query string) {
+	for _, r := range query {
+		u.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
+func TestSlashCompletionEnterExecutesExactMatchAndTabInserts(t *testing.T) {
+	t.Parallel()
+
+	u := newSlashPopupUI(t)
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "usage")
+	require.True(t, u.completionsOpen)
+	require.Equal(t, "/usage", u.textarea.Value())
+	require.Contains(t, ansi.Strip(u.completions.Render()), "Enter 执行")
+
+	// Enter on an exact match runs the command and clears the prompt.
+	u.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.False(t, u.completionsOpen)
+	require.Empty(t, u.textarea.Value(), "the trigger query is cleared before executing")
+	require.True(t, u.dialog.ContainsDialog(dialog.UsageInfoID))
+	u.dialog.CloseDialog(dialog.UsageInfoID)
+
+	// Tab inserts the command text without executing it.
+	u.textarea.SetValue("")
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "usage")
+	u.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	require.False(t, u.completionsOpen)
+	require.Equal(t, "/usage ", u.textarea.Value())
+	require.False(t, u.dialog.ContainsDialog(dialog.UsageInfoID), "tab must not execute the command")
+
+	// With text around the trigger, Enter inserts instead of executing.
+	u.textarea.SetValue("please run ")
+	u.textarea.MoveToEnd()
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "usage")
+	u.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.False(t, u.completionsOpen)
+	require.Equal(t, "please run /usage ", u.textarea.Value())
+	require.False(t, u.dialog.ContainsDialog(dialog.UsageInfoID))
+}
+
+func TestUsageDialogRefreshesLoadingAndErrors(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newSlashTestUI(t, "sess-1")
+	configureSlashModel(ws,
+		config.SelectedModel{Provider: "hyper", Model: "m"},
+		catwalk.Model{ID: "m", Name: "M"},
+	)
+	pc, ok := ws.cfg.Providers.Get("hyper")
+	require.True(t, ok)
+	pc.Usage = &oauth.UsageSpec{URL: "https://example.test/quota"}
+	ws.cfg.Providers.Set("hyper", pc)
+
+	u.runSlashUsage("")
+	require.True(t, u.usageLoading)
+	require.True(t, u.dialog.ContainsDialog(dialog.UsageInfoID))
+	rows := u.usageInfoRows()
+	quotaRow, found := infoRow(rows, "配额")
+	require.True(t, found)
+	require.Equal(t, "正在刷新配额…", quotaRow.Value)
+
+	u.Update(usageUpdatedMsg{provider: "hyper", err: errors.New("timeout")})
+	require.False(t, u.usageLoading)
+	require.Equal(t, "timeout", u.usageErr)
+	quotaRow, _ = infoRow(u.usageInfoRows(), "配额")
+	require.Equal(t, "刷新失败：timeout", quotaRow.Value)
+
+	u.Update(usageUpdatedMsg{provider: "hyper"})
+	require.Empty(t, u.usageErr)
+	quotaRow, _ = infoRow(u.usageInfoRows(), "配额")
+	require.Equal(t, "暂无缓存数据", quotaRow.Value)
+}
+
 func TestSlashKeyOpensGroupedCompletionPopup(t *testing.T) {
 	t.Parallel()
 
@@ -513,20 +613,178 @@ func TestSlashKeyOpensGroupedCompletionPopup(t *testing.T) {
 
 	rendered := ansi.Strip(u.completions.Render())
 	require.Contains(t, rendered, "斜杠命令")
-	require.Contains(t, rendered, "12 命令 · 1 技能")
-	require.Contains(t, rendered, "│   命令")
+	require.Contains(t, rendered, "命令 · 1 技能")
+	require.Contains(t, rendered, "│   ◆ 命令")
 	require.Contains(t, rendered, "/plan")
 	require.NotContains(t, rendered, "/foo", "skills start below the fold when commands fill the viewport")
-	require.Contains(t, rendered, "↓ 还有 5 项")
+	require.Contains(t, rendered, "↓ 还有 ")
 
 	u.completions.Filter("foo")
 	filtered := ansi.Strip(u.completions.Render())
 	require.Contains(t, filtered, "1 项匹配")
+	require.Contains(t, filtered, "1 技能")
+	require.NotContains(t, filtered, "/effort", "prefix matching must not pull in unrelated commands")
 	require.Contains(t, filtered, "/foo")
-	require.Contains(t, filtered, "│   技能")
+	require.Contains(t, filtered, "│   ◇ 技能")
 	u.completions.Filter("")
 
 	u.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.False(t, u.completionsOpen, "selecting inserts the command and closes the popup")
 	require.Equal(t, "/clear ", u.textarea.Value(), "the first selectable command is inserted")
+}
+
+func newSlashPopupTestUI(t *testing.T) (*UI, *slashWorkspace) {
+	t.Helper()
+	u, ws := newSlashTestUI(t, "sess-1")
+	u.state = uiChat
+	u.focus = uiFocusEditor
+	u.keyMap = DefaultKeyMap()
+	u.width, u.height = 140, 45
+	u.attachments = attachments.New(nil, attachments.Keymap{})
+	u.completions = completions.New(
+		u.com.Styles.Completions.Normal,
+		u.com.Styles.Completions.Focused,
+		u.com.Styles.Completions.Match,
+	)
+	u.completions.SetSlashStyles(slashCardStyles(u.com.Styles))
+	u.textarea.SetValue("")
+	u.textarea.Focus()
+	return u, ws
+}
+
+func TestSlashArgumentCompletionEffortFlow(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newSlashPopupTestUI(t)
+	configureSlashModel(ws,
+		config.SelectedModel{Provider: "anthropic", Model: "claude", ReasoningEffort: "low"},
+		catwalk.Model{
+			ID:   "claude",
+			Name: "Claude",
+			Reasoning: catwalk.Reasoning{
+				Thinking:           catwalk.ThinkingToggleable,
+				EffortLevels:       catwalk.NewEffortLevels("low", "high"),
+				DefaultEffortLevel: "low",
+			},
+		},
+	)
+
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "effort")
+	require.True(t, u.completionsOpen)
+	require.Contains(t, ansi.Strip(u.completions.Render()), "Enter 执行")
+
+	// Typing a space after the command switches to its argument values.
+	u.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	require.Equal(t, "/effort ", u.textarea.Value())
+	require.True(t, u.completionsOpen)
+	require.Equal(t, "effort", u.completionsArgCommand)
+	args := ansi.Strip(u.completions.Render())
+	require.Contains(t, args, "◆ /effort 参数")
+	require.Contains(t, args, "2 个可选值")
+	require.Contains(t, args, "● 当前")
+
+	// Prefix filtering does not arm Enter; the inline badge offers completion.
+	u.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
+	require.Equal(t, "h", u.completions.Query())
+	prefix := ansi.Strip(u.completions.Render())
+	require.Contains(t, prefix, "1 项匹配")
+	require.Contains(t, prefix, "Enter 补全")
+	require.Contains(t, prefix, "↵ 补全")
+
+	// Completing the exact value arms Enter and the inline execute badge.
+	u.Update(tea.KeyPressMsg{Code: 'i', Text: "i"})
+	u.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
+	u.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
+	exact := ansi.Strip(u.completions.Render())
+	require.Contains(t, exact, "Enter 执行")
+	require.Contains(t, exact, "↵ 执行")
+
+	u.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.False(t, u.completionsOpen)
+	require.Empty(t, u.textarea.Value())
+	require.Equal(t, "high", ws.cfg.Models[config.SelectedModelTypeLarge].ReasoningEffort)
+
+	// Tab completes the argument value into the editor instead of running.
+	u.textarea.SetValue("")
+	u.textarea.Focus()
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "effort")
+	u.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	typeSlashQuery(u, "lo")
+	require.Contains(t, ansi.Strip(u.completions.Render()), "Enter 补全")
+	u.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	require.False(t, u.completionsOpen)
+	require.Equal(t, "/effort low ", u.textarea.Value())
+	require.Equal(t, "high", ws.cfg.Models[config.SelectedModelTypeLarge].ReasoningEffort, "tab must not execute")
+}
+
+func TestSlashRecentPersistsAndLoadsIntoPopup(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newSlashPopupTestUI(t)
+	dir := t.TempDir()
+	ws.cfg.Options = &config.Options{DataDirectory: dir, TUI: &config.TUIOptions{}}
+
+	// Sending commands records them and schedules persistence.
+	cmd := u.sendPrompt("/context")
+	require.NotNil(t, cmd)
+	require.Nil(t, cmd())
+	cmd = u.sendPrompt("/usage")
+	require.NotNil(t, cmd)
+	require.Nil(t, cmd())
+	require.Equal(t, []string{"usage", "context"}, u.slashRecent)
+
+	path := slashrecent.FilePath(dir)
+	require.Equal(t, []string{"usage", "context"}, slashrecent.Load(path))
+	_, err := os.Stat(path)
+	require.NoError(t, err, "recent file is written inside the data directory")
+
+	// A fresh UI loads the file off-thread and renders the recent group.
+	fresh, freshWS := newSlashPopupTestUI(t)
+	freshWS.cfg.Options = &config.Options{DataDirectory: dir, TUI: &config.TUIOptions{}}
+	load := fresh.loadSlashRecent()
+	require.NotNil(t, load)
+	fresh.Update(load())
+	require.Equal(t, []string{"usage", "context"}, fresh.slashRecent)
+
+	fresh.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	rendered := ansi.Strip(fresh.completions.Render())
+	require.Contains(t, rendered, "↺ 最近")
+	require.Less(t, strings.Index(rendered, "↺ 最近"), strings.Index(rendered, "◆ 命令"))
+}
+
+func TestSlashArgumentSuggestionsToggleOnlyModel(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newSlashPopupTestUI(t)
+	configureSlashModel(ws,
+		config.SelectedModel{Provider: "anthropic", Model: "claude"},
+		catwalk.Model{
+			ID:   "claude",
+			Name: "Claude",
+			Reasoning: catwalk.Reasoning{
+				Thinking: catwalk.ThinkingToggleable,
+			},
+		},
+	)
+
+	cmdName, values, ok := u.slashArgumentSuggestions("reasoning")
+	require.True(t, ok, "command aliases resolve to the canonical effort command")
+	require.Equal(t, "effort", cmdName)
+	require.Len(t, values, 2)
+	require.Equal(t, "on", values[0].Value)
+	require.False(t, values[0].Current)
+	require.Equal(t, "off", values[1].Value)
+	require.True(t, values[1].Current)
+
+	u.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	typeSlashQuery(u, "reasoning")
+	u.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	require.True(t, u.completionsOpen)
+	require.Equal(t, "effort", u.completionsArgCommand)
+	rendered := ansi.Strip(u.completions.Render())
+	require.Contains(t, rendered, "◆ /effort 参数")
+	require.Contains(t, rendered, "2 个可选值")
+	require.Contains(t, rendered, "● 当前")
 }

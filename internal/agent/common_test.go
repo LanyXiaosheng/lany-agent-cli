@@ -110,7 +110,14 @@ func testEnv(t *testing.T) fakeEnv {
 // testConfigStore is the minimal store a sessionAgent needs; production always
 // gets a real one.
 func testConfigStore() *config.ConfigStore {
-	return config.NewTestStore(&config.Config{Options: &config.Options{}, Providers: csync.NewMap[string, config.ProviderConfig]()})
+	return testConfigStoreWithOptions(&config.Options{})
+}
+
+func testConfigStoreWithOptions(opts *config.Options) *config.ConfigStore {
+	if opts == nil {
+		opts = &config.Options{}
+	}
+	return config.NewTestStore(&config.Config{Options: opts, Providers: csync.NewMap[string, config.ProviderConfig]()})
 }
 
 func testSessionAgent(env fakeEnv, large, small fantasy.LanguageModel, systemPrompt string, tools ...fantasy.AgentTool) SessionAgent {

@@ -1166,7 +1166,7 @@ func createSession(ctx context.Context, cfg *config.ConfigStore, name string, m 
 		&mcp.Implementation{
 			Name:    "crush",
 			Version: version.Version,
-			Title:   "Crush",
+			Title:   "LANY",
 		},
 		opts,
 	)

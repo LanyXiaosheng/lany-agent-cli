@@ -287,3 +287,25 @@ func TestSendHiddenContinuation(t *testing.T) {
 	require.True(t, msg.HiddenUserMessage)
 	require.Equal(t, "Implement the plan.", msg.Prompt)
 }
+
+func TestSearchSessionsSendsQueryAndDecodesHits(t *testing.T) {
+	t.Parallel()
+
+	var gotPath, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = r.URL.Query().Get("q")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `[{"session_id":"s2","snippet":"...needle..."}]`)
+	}))
+	defer srv.Close()
+
+	c := captureClient(t, srv)
+	hits, err := c.SearchSessions(context.Background(), "ws1", "needle")
+	require.NoError(t, err)
+	require.Equal(t, "/v1/workspaces/ws1/sessions/search", gotPath)
+	require.Equal(t, "needle", gotQuery)
+	require.Len(t, hits, 1)
+	require.Equal(t, "s2", hits[0].SessionID)
+	require.Equal(t, "...needle...", hits[0].Snippet)
+}

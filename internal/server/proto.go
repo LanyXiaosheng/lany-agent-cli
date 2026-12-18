@@ -436,6 +436,21 @@ func (c *controllerV1) handleGetWorkspaceSessions(w http.ResponseWriter, r *http
 	jsonEncode(w, result)
 }
 
+// handleGetWorkspaceSessionsSearch searches session titles and message content.
+func (c *controllerV1) handleGetWorkspaceSessionsSearch(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	query := r.URL.Query().Get("q")
+	hits, err := c.backend.SearchSessions(r.Context(), id, query)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	if hits == nil {
+		hits = []proto.SessionSearchHit{}
+	}
+	jsonEncode(w, hits)
+}
+
 // handlePostWorkspaceSessions creates a new session in a workspace.
 func (c *controllerV1) handlePostWorkspaceSessions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -781,6 +796,24 @@ func (c *controllerV1) handleGetWorkspaceAgentSessionRunningJobs(w http.Response
 		return
 	}
 	jsonEncode(w, running)
+}
+
+// handlePostWorkspaceAgentSessionPromptRemove removes one visible queued
+// prompt for a session.
+func (c *controllerV1) handlePostWorkspaceAgentSessionPromptRemove(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sid := r.PathValue("sid")
+	var req proto.QueuedPromptRemoveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	prompt, found, err := c.backend.RemoveQueuedPrompt(id, sid, req.Index)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	jsonEncode(w, proto.QueuedPromptRemoved{Prompt: prompt, Found: found})
 }
 
 // handlePostWorkspaceAgentSessionPromptClear clears the prompt queue for a session.

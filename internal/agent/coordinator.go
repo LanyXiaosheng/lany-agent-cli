@@ -209,6 +209,7 @@ type Coordinator interface {
 	ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error)
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	ClearQueue(sessionID string)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, string) error
@@ -1679,7 +1680,7 @@ func (c *coordinator) buildOpenrouterProvider(_, apiKey string, headers map[stri
 		headers["HTTP-Referer"] = "https://charm.land/crush"
 	}
 	if _, ok := headers["X-Title"]; !ok {
-		headers["X-Title"] = "Crush"
+		headers["X-Title"] = "LANY"
 	}
 	opts := []openrouter.Option{
 		openrouter.WithAPIKey(apiKey),
@@ -2119,6 +2120,10 @@ func (c *coordinator) QueuedPrompts(sessionID string) int {
 
 func (c *coordinator) QueuedPromptsList(sessionID string) []string {
 	return c.currentAgent().QueuedPromptsList(sessionID)
+}
+
+func (c *coordinator) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	return c.currentAgent().RemoveQueuedPrompt(sessionID, index)
 }
 
 func (c *coordinator) Summarize(ctx context.Context, sessionID, instructions string) error {

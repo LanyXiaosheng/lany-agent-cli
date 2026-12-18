@@ -37,3 +37,21 @@ type Todo struct {
 	Status     string `json:"status"`
 	ActiveForm string `json:"active_form"`
 }
+
+// QueuedPromptRemoveRequest identifies one visible queued prompt to remove.
+type QueuedPromptRemoveRequest struct {
+	Index int `json:"index"`
+}
+
+// QueuedPromptRemoved reports the prompt removed from a session queue.
+type QueuedPromptRemoved struct {
+	Prompt string `json:"prompt,omitempty"`
+	Found  bool   `json:"found"`
+}
+
+// SessionSearchHit is one session matching a full-text search, with a short
+// snippet of the matching message text when the title alone did not match.
+type SessionSearchHit struct {
+	SessionID string `json:"session_id"`
+	Snippet   string `json:"snippet,omitempty"`
+}
