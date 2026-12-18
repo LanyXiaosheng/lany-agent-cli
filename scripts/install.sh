@@ -28,6 +28,9 @@ need tar
 os=$(uname -s)
 case "$os" in
   Darwin|Linux) ;;
+  MINGW*|MSYS*|CYGWIN*)
+    fail "Windows 请从 https://github.com/$REPO/releases 下载 Windows_x86_64 / Windows_arm64 的 zip 包手动安装"
+    ;;
   *) fail "不支持的操作系统: $os（仅支持 macOS / Linux）" ;;
 esac
 

@@ -27,6 +27,7 @@ builds:
     goos:
       - linux
       - darwin
+      - windows
     goarch:
       - amd64
       - arm64
@@ -49,6 +50,9 @@ archives:
       - LICENSE.md
       - manpages/*
       - completions/*
+    format_overrides:
+      - goos: windows
+        formats: [zip]
 
 checksum:
   name_template: "checksums.txt"
@@ -94,4 +98,6 @@ release:
     curl -fsSL https://raw.githubusercontent.com/LanyXiaosheng/lany-agent-cli/master/scripts/install.sh | sh
     ```
 
-    或从下方 Assets 下载对应压缩包，用 `checksums.txt` 校验后手动安装。
+    **Windows**：从下方 Assets 下载 `lany-agent-cli_*_Windows_x86_64.zip`（ARM64 选 `*_Windows_arm64.zip`），解压后把 `lany-agent-cli.exe` 放进 `PATH` 中的目录。
+
+    也可以从下方 Assets 下载任意平台的压缩包，用 `checksums.txt` 校验后手动安装。

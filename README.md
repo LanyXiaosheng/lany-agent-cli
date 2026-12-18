@@ -104,7 +104,9 @@ curl -fsSL https://raw.githubusercontent.com/LanyXiaosheng/lany-agent-cli/master
 
 脚本会自动识别系统与架构，从 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载最新版压缩包、校验 `checksums.txt`，安装到 `~/.local/bin/lany-agent-cli` 并创建短命令 `lany`。指定版本：`VERSION=v1.0.0 curl -fsSL ... | sh`。
 
-也可以手动到 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载对应压缩包（含 shell 补全与 man 手册），用 `checksums.txt` 校验后解压使用。
+**Windows**：从 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载 `lany-agent-cli_*_Windows_x86_64.zip`（ARM64 选 `*_Windows_arm64.zip`），解压后把 `lany-agent-cli.exe` 放进 `PATH` 中的目录。
+
+也可以手动到 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载任意平台压缩包（含 shell 补全与 man 手册），用 `checksums.txt` 校验后解压使用。
 
 ### 从源码构建
 
