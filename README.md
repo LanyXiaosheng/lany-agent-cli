@@ -96,6 +96,18 @@
 
 ## 📦 快速安装与使用
 
+### 一键安装（macOS / Linux，推荐）
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LanyXiaosheng/lany-agent-cli/master/scripts/install.sh | sh
+```
+
+脚本会自动识别系统与架构，从 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载最新版压缩包、校验 `checksums.txt`，安装到 `~/.local/bin/lany-agent-cli` 并创建短命令 `lany`。指定版本：`VERSION=v1.0.0 curl -fsSL ... | sh`。
+
+也可以手动到 [Releases](https://github.com/LanyXiaosheng/lany-agent-cli/releases) 下载对应压缩包（含 shell 补全与 man 手册），用 `checksums.txt` 校验后解压使用。
+
+### 从源码构建
+
 需要 **Go 1.27+**（macOS 可通过 `brew install go` 安装）：
 
 ```bash

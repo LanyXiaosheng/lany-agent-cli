@@ -54,7 +54,7 @@ Thumbs.db
 /tmp/
 
 manpages/
-completions/crush.*sh
+completions/
 .prettierignore
 .task
 /docs-site
