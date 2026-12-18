@@ -1,5 +1,5 @@
 ---
-name: crush-config
+name: lany-config
 description: Use when the user needs help configuring Crush — writing crushrc (the Bash config format) or crush.json, setting up providers, models, LSPs, MCP servers, hooks, skills, permissions, or changing Crush behavior.
 ---
 
@@ -297,7 +297,7 @@ option reset <list-key>    # clear a list option back to empty
 ```bash
 option progress false
 option skill-path ./skills
-option disable-skill crush-config
+option disable-skill lany-config
 option attribution-trailer-style assisted-by
 option attribution-generated-with true
 option ui compact true

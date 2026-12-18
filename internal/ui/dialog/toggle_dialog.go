@@ -57,22 +57,22 @@ func (d *toggleDialog) init(com *common.Common, src toggleSource, title, emptyMs
 	}
 	d.help = help.New()
 	d.help.Styles = com.Styles.DialogHelpStyles()
-	d.keyMap.UpDown = upDownKey("choose")
+	d.keyMap.UpDown = upDownKey("选择")
 	d.keyMap.Up = key.NewBinding(
 		key.WithKeys("up", "k"),
-		key.WithHelp("↑/k", "up"),
+		key.WithHelp("↑/k", "上"),
 	)
 	d.keyMap.Down = key.NewBinding(
 		key.WithKeys("down", "j"),
-		key.WithHelp("↓/j", "down"),
+		key.WithHelp("↓/j", "下"),
 	)
 	d.keyMap.Toggle = key.NewBinding(
 		key.WithKeys("enter", " ", "space"),
-		key.WithHelp("enter", "toggle"),
+		key.WithHelp("enter", "切换"),
 	)
 	d.keyMap.Scope = key.NewBinding(
 		key.WithKeys("tab"),
-		key.WithHelp("tab", "switch scope"),
+		key.WithHelp("tab", "切换范围"),
 	)
 	d.keyMap.Close = CloseKey
 	d.syncKeys()

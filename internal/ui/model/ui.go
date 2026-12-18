@@ -224,6 +224,7 @@ type (
 	// userCommandsLoadedMsg is sent when user commands are loaded.
 	userCommandsLoadedMsg struct {
 		Commands []commands.CustomCommand
+		Skills   []skills.CatalogEntry
 	}
 	// mcpPromptsLoadedMsg is sent when mcp prompts are loaded.
 	mcpPromptsLoadedMsg struct {
@@ -473,6 +474,7 @@ type UI struct {
 	// Completions state
 	completions              *completions.Completions
 	completionsOpen          bool
+	completionsTrigger       byte // trigger character of the open popup ('@' or '/')
 	completionsStartIndex    int
 	completionsQuery         string
 	completionsPositionStart image.Point // x,y where user typed '@'
@@ -551,6 +553,9 @@ type UI struct {
 	// custom commands & mcp commands
 	customCommands []commands.CustomCommand
 	mcpPrompts     []commands.MCPPrompt
+	// skillEntries is the catalog from ListSkills; used for "/" slash
+	// completion and expanding user-typed "/skill args" prompts.
+	skillEntries []skills.CatalogEntry
 
 	// forceCompactMode tracks whether compact mode is forced by user toggle
 	forceCompactMode bool
@@ -747,6 +752,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		com.Styles.Completions.Focused,
 		com.Styles.Completions.Match,
 	)
+	comp.SetSlashStyles(slashCardStyles(com.Styles))
 
 	// Attachments component
 	attachments := attachments.New(
@@ -1040,7 +1046,7 @@ func (m *UI) setState(state uiState, focus uiFocusState) {
 // loadCustomCommands loads the custom commands asynchronously.
 func (m *UI) loadCustomCommands() tea.Cmd {
 	return func() tea.Msg {
-		customCommands, err := commands.LoadCustomCommands(m.com.Config())
+		customCommands, err := commands.LoadCustomCommands(m.com.Config(), m.com.Workspace.WorkingDir())
 		if err != nil {
 			slog.Error("Failed to load custom commands", "error", err)
 		}
@@ -1050,7 +1056,7 @@ func (m *UI) loadCustomCommands() tea.Cmd {
 			slog.Error("Failed to load skill commands", "error", err)
 		}
 		customCommands = append(customCommands, commands.FromSkillCatalog(skillEntries)...)
-		return userCommandsLoadedMsg{Commands: customCommands}
+		return userCommandsLoadedMsg{Commands: customCommands, Skills: skillEntries}
 	}
 }
 
@@ -1328,6 +1334,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case userCommandsLoadedMsg:
 		m.customCommands = msg.Commands
+		m.skillEntries = msg.Skills
+		if m.completionsOpen && m.completionsTrigger == '/' {
+			query := m.completionsQuery
+			m.setSlashCompletions()
+			if query != "" {
+				m.completions.Filter(query)
+			}
+		}
 		dia := m.dialog.Dialog(dialog.CommandsID)
 		if dia == nil {
 			break
@@ -1479,6 +1493,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[skills.Event]:
 		m.skillStates = msg.Payload.States
 		m.invalidateSkillItems()
+		cmds = append(cmds, m.loadCustomCommands())
 	case pubsub.Event[agenttools.ToolProgress]:
 		if m.session == nil {
 			break
@@ -3382,15 +3397,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		if msg.Args != nil {
 			content = substituteArgs(content, msg.Args)
 		}
-		// If this is a skill command, format it using the skill's FormatInvocation method
-		if msg.Skill != nil {
-			content = msg.Skill.FormatInvocation()
-		}
 		cmds = append(cmds, m.sendMessage(content))
 		m.dialog.CloseFrontDialog()
-	case dialog.ActionAttachSkill:
+	case dialog.ActionInsertSkill:
 		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.attachSkill(msg.ID, msg.Name))
+		cmds = append(cmds, m.insertSkillSlash(msg.Name))
 	case dialog.ActionRunMCPPrompt:
 		if len(msg.Arguments) > 0 && msg.Args == nil {
 			m.dialog.CloseFrontDialog()
@@ -4055,10 +4066,25 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 						if !msg.KeepOpen {
 							m.closeCompletions()
 						}
+					case completions.SelectionMsg[completions.SkillCompletionValue]:
+						cmds = append(cmds, m.insertSkillCompletion(msg.Value))
+						if !msg.KeepOpen {
+							m.closeCompletions()
+						}
+					case completions.SelectionMsg[completions.SlashCommandCompletionValue]:
+						cmds = append(cmds, m.insertSlashCommandCompletion(msg.Value))
+						if !msg.KeepOpen {
+							m.closeCompletions()
+						}
 					case completions.ClosedMsg:
 						m.completionsOpen = false
 					}
 					return tea.Batch(cmds...)
+				}
+				// A key such as Enter on an empty result list closes the
+				// popup internally and falls through to the editor.
+				if !m.completions.IsOpen() {
+					m.completionsOpen = false
 				}
 			}
 
@@ -4152,7 +4178,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.randomizePlaceholders()
 				m.historyReset()
 
-				return tea.Batch(m.sendMessage(value, attachments...), m.loadPromptHistory())
+				return tea.Batch(m.sendPrompt(value, attachments...), m.loadPromptHistory())
 			case key.Matches(msg, m.keyMap.Chat.NewSession):
 				if !m.hasSession() {
 					break
@@ -4219,10 +4245,6 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				if cmd != nil {
 					cmds = append(cmds, cmd)
 				}
-			case key.Matches(msg, m.keyMap.Editor.Commands) && m.textarea.Value() == "":
-				if cmd := m.openCommandsDialog(); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
 			default:
 				if handleGlobalKeys(msg) {
 					// Handle global keys first before passing to textarea.
@@ -4243,16 +4265,23 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				curValue := m.textarea.Value()
 				curIdx := m.textareaCursorOffset()
 
-				// Trigger completions on @.
-				if msg.String() == "@" && !m.completionsOpen {
+				// Trigger completions on @ (files/resources) or / (skills).
+				triggerStr := msg.String()
+				if (triggerStr == "@" || triggerStr == "/") && !m.completionsOpen {
 					// Only show if beginning of prompt or after whitespace.
 					if curIdx == 0 || (curIdx > 0 && isWhitespace(curValue[curIdx-1])) {
+						trigger := triggerStr[0]
 						m.completionsOpen = true
+						m.completionsTrigger = trigger
 						m.completionsQuery = ""
 						m.completionsStartIndex = curIdx
 						m.completionsPositionStart = m.completionsPosition()
-						depth, limit := m.com.Config().Options.TUI.Completions.Limits()
-						cmds = append(cmds, m.completions.Open(depth, limit, hostOpenFiles(m.com.Workspace)))
+						if trigger == '/' {
+							m.setSlashCompletions()
+						} else {
+							depth, limit := m.com.Config().Options.TUI.Completions.Limits()
+							cmds = append(cmds, m.completions.Open(depth, limit, hostOpenFiles(m.com.Workspace)))
+						}
 					}
 				}
 
@@ -4309,8 +4338,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.updateHistoryDraft(curValue)
 
 				// After updating textarea, check if we need to filter completions.
-				// Skip filtering on the initial @ keystroke since items are loading async.
-				if m.completionsOpen && msg.String() != "@" {
+				// Skip filtering on the initial trigger keystroke since items
+				// are loaded asynchronously (or just initialized for skills).
+				if m.completionsOpen && triggerStr != "@" && triggerStr != "/" {
 					m.syncCompletionsToCursor()
 				}
 			}
@@ -6031,6 +6061,7 @@ func (m *UI) sysadminPromptFunc(info textarea.PromptInfo) string {
 // closeCompletions closes the completions popup and resets state.
 func (m *UI) closeCompletions() {
 	m.completionsOpen = false
+	m.completionsTrigger = 0
 	m.completionsQuery = ""
 	m.completionsStartIndex = 0
 	m.completions.Close()
@@ -6052,6 +6083,84 @@ func (m *UI) insertCompletionText(text string) bool {
 	m.textarea.SetValue(value[:start] + text + rest)
 	m.setTextareaCursorOffset(start + len(text) + len(" "))
 	return true
+}
+
+// skillCompletionValues returns the user-invocable skills and user custom
+// commands formatted for the "/" completions popup.
+func (m *UI) skillCompletionValues() []completions.SkillCompletionValue {
+	values := make([]completions.SkillCompletionValue, 0, len(m.skillEntries)+len(m.customCommands))
+	seen := make(map[string]struct{}, len(m.skillEntries))
+	for _, entry := range m.skillEntries {
+		if !entry.UserInvocable {
+			continue
+		}
+		seen[entry.Name] = struct{}{}
+		values = append(values, completions.SkillCompletionValue{
+			ID:          entry.ID,
+			Name:        entry.Name,
+			Description: entry.Description,
+		})
+	}
+	for _, cmd := range m.customCommands {
+		if cmd.Skill != nil {
+			continue
+		}
+		name := cmd.SlashName()
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		description := cmd.Description
+		if cmd.ArgumentHint != "" {
+			if description != "" {
+				description += " · " + cmd.ArgumentHint
+			} else {
+				description = cmd.ArgumentHint
+			}
+		}
+		values = append(values, completions.SkillCompletionValue{
+			ID:          cmd.ID,
+			Name:        name,
+			Description: description,
+		})
+	}
+	return values
+}
+
+// insertSkillCompletion inserts "/name " for the selected skill into the
+// textarea, replacing the "/query" that opened the popup.
+func (m *UI) insertSkillCompletion(skill completions.SkillCompletionValue) tea.Cmd {
+	return m.insertSlashCompletion(skill.Name)
+}
+
+// insertSlashCompletion inserts "/name " for a slash completion entry into
+// the textarea, replacing the "/query" that opened the popup.
+func (m *UI) insertSlashCompletion(name string) tea.Cmd {
+	if name == "" {
+		return nil
+	}
+	prevHeight := m.textarea.Height()
+	if !m.insertCompletionText("/" + name) {
+		return nil
+	}
+	return m.handleTextareaHeightChange(prevHeight)
+}
+
+// insertSkillSlash appends "/name " to the editor, used when a skill is
+// picked from the commands dialog. The user can then type arguments or a
+// request before sending.
+func (m *UI) insertSkillSlash(name string) tea.Cmd {
+	prevHeight := m.textarea.Height()
+	value := m.textarea.Value()
+	if value != "" && !strings.HasSuffix(value, " ") && !strings.HasSuffix(value, "\n") {
+		m.textarea.InsertString(" ")
+	}
+	m.textarea.InsertString("/" + name + " ")
+	m.focus = uiFocusEditor
+	return m.handleTextareaHeightChange(prevHeight)
 }
 
 // insertFileCompletion inserts the selected file path into the textarea,
@@ -6230,7 +6339,7 @@ func (m *UI) syncCompletionsToCursor() {
 		m.closeCompletions()
 		return
 	}
-	m.completionsQuery = m.textarea.Value()[start+len("@") : end]
+	m.completionsQuery = m.textarea.Value()[start+1 : end]
 	m.completions.Filter(m.completionsQuery)
 }
 
@@ -6239,7 +6348,11 @@ func (m *UI) syncCompletionsToCursor() {
 // has removed that @.
 func (m *UI) completionsSpan() (start, end int, ok bool) {
 	value, start := m.textarea.Value(), m.completionsStartIndex
-	if start >= len(value) || value[start] != '@' {
+	trigger := m.completionsTrigger
+	if trigger == 0 {
+		trigger = '@'
+	}
+	if start >= len(value) || value[start] != trigger {
 		return 0, 0, false
 	}
 	end = len(value)
@@ -6294,7 +6407,7 @@ func mimeOf(content []byte) string {
 
 var readyPlaceholders = [...]string{
 	"Lany 已就绪，输入你的指令…",
-	"想写点什么？输入 / 查看命令，@ 引用文件",
+	"想写点什么？输入 / 引用技能，@ 引用文件，ctrl+p 命令面板",
 	"随时待命，聊聊你的需求…",
 	"准备好了，开始编码吧…",
 }
@@ -6452,35 +6565,12 @@ func (m *UI) refreshStyles() {
 	}
 	m.textarea.SetStyles(t.Editor.Textarea)
 	m.completions.SetStyles(t.Completions.Normal, t.Completions.Focused, t.Completions.Match)
+	m.completions.SetSlashStyles(slashCardStyles(t))
 	m.attachments.SetStyles(t.Attachments)
 	m.status.help.Styles = t.Help
 	m.dialog.RefreshStyles()
 	if r, ok := m.activeInline.(dialog.StyleRefresher); ok {
 		r.RefreshStyles()
-	}
-}
-
-// attachSkill reads a skill's content by ID and returns it as a markdown
-// attachment to be added to the attachment toolbar. The user can then
-// compose a message and send it with the skill attached.
-// The name parameter is used as a fallback when the server does not
-// return one.
-func (m *UI) attachSkill(skillID, name string) tea.Cmd {
-	return func() tea.Msg {
-		content, result, err := m.com.Workspace.ReadSkill(context.Background(), skillID)
-		if err != nil {
-			return util.NewErrorMsg(err)
-		}
-		fileName := result.Name
-		if fileName == "" {
-			fileName = name
-		}
-		return message.Attachment{
-			FilePath: fileName,
-			FileName: fileName,
-			MimeType: "text/markdown",
-			Content:  content,
-		}
 	}
 }
 
@@ -6538,6 +6628,80 @@ func (m *UI) ensureSession() (tea.Cmd, error) {
 	}
 	m.setState(uiChat, m.focus)
 	return cmd, nil
+}
+
+// parseSkillSlashPrompt splits a prompt that begins with "/name" into the
+// skill name and trailing arguments. ok is false when the prompt does not
+// begin with a slash command token.
+func parseSkillSlashPrompt(value string) (name, args string, ok bool) {
+	return skills.ParseSlashPrompt(value)
+}
+
+// findSkillEntry returns the user-invocable catalog entry with the given
+// name.
+func (m *UI) findSkillEntry(name string) (skills.CatalogEntry, bool) {
+	for _, entry := range m.skillEntries {
+		if entry.UserInvocable && entry.Name == name {
+			return entry, true
+		}
+	}
+	return skills.CatalogEntry{}, false
+}
+
+// findCustomCommand returns the file-based custom command with the given
+// slash name. Skill entries are skipped because skills load from disk and
+// expand through FormatInvocation.
+func (m *UI) findCustomCommand(name string) (commands.CustomCommand, bool) {
+	for _, cmd := range m.customCommands {
+		if cmd.Skill != nil {
+			continue
+		}
+		if cmd.SlashName() == name {
+			return cmd, true
+		}
+	}
+	return commands.CustomCommand{}, false
+}
+
+// sendPrompt sends user-composed text. A leading "/name args" that matches
+// an active skill becomes a <loaded_skill> invocation; one matching a custom
+// command renders that command's body with the arguments; everything else is
+// sent verbatim.
+func (m *UI) sendPrompt(value string, attachments ...message.Attachment) tea.Cmd {
+	name, args, ok := parseSkillSlashPrompt(value)
+	if !ok {
+		return m.sendMessage(value, attachments...)
+	}
+	if entry, found := m.findSkillEntry(name); found {
+		return func() tea.Msg {
+			content, _, err := m.com.Workspace.ReadSkill(context.Background(), entry.ID)
+			if err != nil {
+				return util.NewErrorMsg(fmt.Errorf("failed to load skill %q: %w", name, err))
+			}
+			skill, err := skills.ParseContent(content)
+			if err != nil {
+				return util.NewErrorMsg(fmt.Errorf("failed to parse skill %q: %w", name, err))
+			}
+			if skill.Name == "" {
+				skill.Name = entry.Name
+			}
+			if skill.Description == "" {
+				skill.Description = entry.Description
+			}
+			skill.SkillFilePath = entry.ID
+			return sendMessageMsg{
+				Content:     skill.FormatInvocation(args),
+				Attachments: attachments,
+			}
+		}
+	}
+	if cmd, ok := m.findCustomCommand(name); ok {
+		return m.sendMessage(cmd.Render(args), attachments...)
+	}
+	if cmd, ok := findSlashCommand(name); ok {
+		return cmd.Run(m, args)
+	}
+	return m.sendMessage(value, attachments...)
 }
 
 // sendMessage sends a message with the given content and attachments.

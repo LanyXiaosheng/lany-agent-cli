@@ -573,7 +573,7 @@ type Options struct {
 	RedactSecrets             *bool        `json:"redact_secrets,omitempty" jsonschema:"description=Hide API keys\\, tokens\\, passwords\\, and private keys found in tool output\\, shell commands\\, and attachments before they reach the model,default=true"`
 	Progress                  *bool        `json:"progress,omitempty" jsonschema:"description=Show indeterminate progress updates during long operations,default=true"`
 	Notifications             string       `json:"notifications,omitempty" jsonschema:"description=Notification style to use. Options: auto (default)\\, native\\, osc\\, bell\\, disabled. Auto selects based on environment: native for local sessions\\, osc for SSH (with automatic OSC 99/777/9 detection).,enum=auto,enum=native,enum=osc,enum=bell,enum=disabled,default=auto"`
-	DisabledSkills            []string     `json:"disabled_skills,omitempty" jsonschema:"description=List of skill names to disable and hide from the agent,example=crush-config"`
+	DisabledSkills            []string     `json:"disabled_skills,omitempty" jsonschema:"description=List of skill names to disable and hide from the agent,example=lany-config"`
 	RequestTimeout            *int         `json:"request_timeout,omitempty" jsonschema:"description=Timeout in seconds for each LLM API request. Streaming responses are aborted only after this much inactivity between tokens\\, so slow but active streams are never killed; the wait for the first token gets at least five minutes for prompt prefill. 0 disables it\\, negative values are invalid.,default=60,example=120,example=300,example=0"`
 	MaxBackgroundJobs         *int         `json:"max_background_jobs,omitempty" jsonschema:"description=How many background shell jobs may run at once in each session. Jobs that have finished never count against it. Across all sessions at most 500 run at once\\, or this many if it is higher. 0 or negative restores the default.,default=50,example=10,example=200"`
 	// PinentryIntegrated renders GPG passphrase/PIN prompts as a native
@@ -1428,7 +1428,7 @@ func allToolNames() []string {
 		"agent_status",
 		"agent_stop",
 		"bash",
-		"crush_info",
+		"lany_info",
 		"crush_logs",
 		"job_output",
 		"job_kill",
@@ -1521,9 +1521,15 @@ func filterSlice(data []string, mask []string, include bool) []string {
 }
 
 func (c *Config) SetupAgents() {
-	disabled := c.Options.DisabledTools
+	disabled := slices.Clone(c.Options.DisabledTools)
+	for i, name := range disabled {
+		// Accept the pre-rename tool name so existing configs keep working.
+		if name == "crush_info" {
+			disabled[i] = "lany_info"
+		}
+	}
 	if c.Options.DisableSubagents {
-		disabled = append(slices.Clone(disabled), subagentToolNames...)
+		disabled = append(disabled, subagentToolNames...)
 	}
 	// Custom tools join the coder's list only: the task and plan agents
 	// filter to fixed read-only sets, so they never see them.

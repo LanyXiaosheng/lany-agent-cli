@@ -23,6 +23,21 @@ type ResourceCompletionValue struct {
 	MIMEType string
 }
 
+// SkillCompletionValue represents an Agent Skill completion value.
+type SkillCompletionValue struct {
+	ID          string
+	Name        string
+	Description string
+}
+
+// SlashCommandCompletionValue represents a built-in slash command
+// completion value.
+type SlashCommandCompletionValue struct {
+	Name         string
+	Description  string
+	ArgumentHint string
+}
+
 // CompletionItem represents an item in the completions list.
 type CompletionItem struct {
 	*list.Versioned
@@ -32,6 +47,12 @@ type CompletionItem struct {
 	match   fuzzy.Match
 	focused bool
 	cache   map[int]string
+	// section names the group this item renders under (shared section
+	// titles group items; an empty section renders ungrouped).
+	section string
+	// slash holds structured slash entry data when the item belongs to
+	// the grouped slash command card.
+	slash *slashItem
 
 	// Styles
 	normalStyle  lipgloss.Style
@@ -107,8 +128,22 @@ func (c *CompletionItem) setStyles(normalStyle, focusedStyle, matchStyle lipglos
 	c.Bump()
 }
 
+// setSlashStyles replaces the slash card style set and drops cached
+// renders so the next frame picks up the theme change.
+func (c *CompletionItem) setSlashStyles(s SlashStyles) {
+	if c.slash == nil {
+		return
+	}
+	c.slash.styles = s
+	c.cache = nil
+	c.Bump()
+}
+
 // Render implements [list.Item].
 func (c *CompletionItem) Render(width int) string {
+	if c.slash != nil {
+		return renderSlashItem(c.slash, c.focused, width)
+	}
 	return renderItem(
 		c.normalStyle,
 		c.focusedStyle,
@@ -221,10 +256,71 @@ func bytePosToVisibleCharPos(str string, rng [2]int) (int, int) {
 	return start, stop
 }
 
+// sectionHeaderItem is a non-selectable heading shown above a group of
+// completion items.
+type sectionHeaderItem struct {
+	*list.Versioned
+	title string
+	style lipgloss.Style
+
+	slash       bool
+	rule        bool
+	slashStyles SlashStyles
+}
+
+func newSectionHeaderItem(title string, normalStyle lipgloss.Style) *sectionHeaderItem {
+	return &sectionHeaderItem{
+		Versioned: list.NewVersioned(),
+		title:     title,
+		style:     normalStyle.Bold(true),
+	}
+}
+
+func newSlashSectionHeaderItem(title string, slashStyles SlashStyles, withRule bool) *sectionHeaderItem {
+	return &sectionHeaderItem{
+		Versioned:   list.NewVersioned(),
+		title:       title,
+		slash:       true,
+		rule:        withRule,
+		slashStyles: slashStyles,
+	}
+}
+
+// Text returns the heading text.
+func (h *sectionHeaderItem) Text() string { return h.title }
+
+// Filter returns an empty query value so headings never match a search.
+func (h *sectionHeaderItem) Filter() string { return "" }
+
+func (h *sectionHeaderItem) setStyles(normalStyle lipgloss.Style) {
+	if h.slash {
+		return
+	}
+	h.style = normalStyle.Bold(true)
+	h.Bump()
+}
+
+func (h *sectionHeaderItem) setSlashStyles(s SlashStyles) {
+	if !h.slash {
+		return
+	}
+	h.slashStyles = s
+	h.Bump()
+}
+
+// Render implements [list.Item].
+func (h *sectionHeaderItem) Render(width int) string {
+	if h.slash {
+		return renderSlashSectionHeader(h.title, h.rule, h.slashStyles, width)
+	}
+	return h.style.Padding(0, 1).Width(width).Render(h.title)
+}
+
 // Ensure CompletionItem implements the required interfaces.
 var (
 	_ list.Item           = (*CompletionItem)(nil)
 	_ list.FilterableItem = (*CompletionItem)(nil)
 	_ list.MatchSettable  = (*CompletionItem)(nil)
 	_ list.Focusable      = (*CompletionItem)(nil)
+	_ list.Item           = (*sectionHeaderItem)(nil)
 )

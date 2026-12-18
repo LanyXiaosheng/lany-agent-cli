@@ -132,8 +132,8 @@ func TestRefreshSkillPromptRebuildsOnlyAfterToggle(t *testing.T) {
 	require.NoError(t, coord.refreshSkillPrompt(t.Context(), agent, config.AgentCoder))
 	require.Equal(t, "stale", agent.systemPrompt.Get(), "unchanged toggles must keep the prompt")
 
-	require.NoError(t, coord.sessions.SetSkillDisabled(t.Context(), "crush-config", true, false))
+	require.NoError(t, coord.sessions.SetSkillDisabled(t.Context(), "lany-config", true, false))
 	require.NoError(t, coord.refreshSkillPrompt(t.Context(), agent, config.AgentCoder))
 	require.NotEqual(t, "stale", agent.systemPrompt.Get(), "a toggle must rebuild the prompt")
-	require.NotContains(t, agent.systemPrompt.Get(), "<name>crush-config</name>")
+	require.NotContains(t, agent.systemPrompt.Get(), "<name>lany-config</name>")
 }

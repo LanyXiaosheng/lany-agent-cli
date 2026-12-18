@@ -391,17 +391,26 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 		for _, cmd := range c.customCommands {
 			var action Action
 			if cmd.Skill != nil {
-				action = ActionAttachSkill{ID: cmd.Skill.SkillFilePath, Name: cmd.Skill.Name}
+				action = ActionInsertSkill{Name: cmd.Skill.Name}
 			} else {
 				action = ActionRunCustomCommand{
 					Content:   cmd.Content,
 					Arguments: cmd.Arguments,
-					Skill:     cmd.Skill,
 				}
 			}
 			item := NewCommandItem(c.com.Styles, "custom_"+cmd.ID, cmd.Name, "", action)
+			description := cmd.Description
 			if cmd.Skill != nil {
-				item = item.WithDescription(cmd.Skill.Description)
+				description = cmd.Skill.Description
+			} else if cmd.ArgumentHint != "" {
+				if description != "" {
+					description += " · " + cmd.ArgumentHint
+				} else {
+					description = cmd.ArgumentHint
+				}
+			}
+			if description != "" {
+				item = item.WithDescription(description)
 			}
 			commandItems = append(commandItems, item)
 		}

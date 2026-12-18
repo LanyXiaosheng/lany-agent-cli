@@ -371,11 +371,11 @@ var _ filetracker.Service = mockFileTracker{}
 func TestReadBuiltinFile(t *testing.T) {
 	t.Parallel()
 
-	t.Run("reads crush-config skill", func(t *testing.T) {
+	t.Run("reads lany-config skill", func(t *testing.T) {
 		t.Parallel()
 
 		resp, err := readBuiltinFile(ViewParams{
-			FilePath: "crush://skills/crush-config/SKILL.md",
+			FilePath: "lany://skills/lany-config/SKILL.md",
 		}, nil)
 		require.NoError(t, err)
 		require.NotEmpty(t, resp.Content)
@@ -386,7 +386,7 @@ func TestReadBuiltinFile(t *testing.T) {
 		t.Parallel()
 
 		resp, err := readBuiltinFile(ViewParams{
-			FilePath: "crush://skills/nonexistent/SKILL.md",
+			FilePath: "lany://skills/nonexistent/SKILL.md",
 		}, nil)
 		require.NoError(t, err)
 		require.True(t, resp.IsError)
@@ -396,14 +396,14 @@ func TestReadBuiltinFile(t *testing.T) {
 		t.Parallel()
 
 		resp, err := readBuiltinFile(ViewParams{
-			FilePath: "crush://skills/crush-config/SKILL.md",
+			FilePath: "lany://skills/lany-config/SKILL.md",
 		}, nil)
 		require.NoError(t, err)
 
 		var meta ViewResponseMetadata
 		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
 		require.Equal(t, ViewResourceSkill, meta.ResourceType)
-		require.Equal(t, "crush-config", meta.ResourceName)
+		require.Equal(t, "lany-config", meta.ResourceName)
 		require.NotEmpty(t, meta.ResourceDescription)
 	})
 
@@ -411,11 +411,27 @@ func TestReadBuiltinFile(t *testing.T) {
 		t.Parallel()
 
 		resp, err := readBuiltinFile(ViewParams{
-			FilePath: "crush://skills/crush-config/SKILL.md",
+			FilePath: "lany://skills/lany-config/SKILL.md",
 			Offset:   5,
 		}, nil)
 		require.NoError(t, err)
 		require.NotContains(t, resp.Content, "     1|")
+	})
+
+	t.Run("legacy crush prefix and skill names", func(t *testing.T) {
+		t.Parallel()
+
+		for _, path := range []string{
+			"crush://skills/lany-config/SKILL.md",
+			"crush://skills/crush-config/SKILL.md",
+			"crush://skills/lany-hooks/SKILL.md",
+			"crush://skills/crush-hooks/SKILL.md",
+		} {
+			resp, err := readBuiltinFile(ViewParams{FilePath: path}, nil)
+			require.NoError(t, err, path)
+			require.False(t, resp.IsError, path)
+			require.NotEmpty(t, resp.Content, path)
+		}
 	})
 }
 

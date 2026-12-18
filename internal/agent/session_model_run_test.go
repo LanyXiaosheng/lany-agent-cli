@@ -19,15 +19,15 @@ import (
 )
 
 // A pinned turn driven through coordinator.run bakes the session's model
-// into the bash trailer and serves crush_info the same model from the tool
+// into the bash trailer and serves lany_info the same model from the tool
 // context.
 func TestPinnedRunUsesSessionModelInTools(t *testing.T) {
 	t.Parallel()
 
 	const chunk = `{"id":"c","object":"chat.completion.chunk","created":0,"model":"other-model","choices":[{"index":0,"delta":%s,"finish_reason":%s}]}`
-	const toolChunk = `{"id":"c","object":"chat.completion.chunk","created":0,"model":"other-model","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"crush_info","arguments":"{}"}}]},"finish_reason":null}]}`
+	const toolChunk = `{"id":"c","object":"chat.completion.chunk","created":0,"model":"other-model","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"lany_info","arguments":"{}"}}]},"finish_reason":null}]}`
 
-	// The first turn request asks for a crush_info call; every later
+	// The first turn request asks for a lany_info call; every later
 	// request, including title generation, finishes with text.
 	var askedForTool atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +105,7 @@ func TestPinnedRunUsesSessionModelInTools(t *testing.T) {
 			}
 		}
 	}
-	require.NotEmpty(t, infoOutput, "the run called crush_info")
+	require.NotEmpty(t, infoOutput, "the run called lany_info")
 	require.Contains(t, infoOutput, "large = other-model (other)")
 	require.NotContains(t, infoOutput, "large = mock-reasoner (mock)")
 }

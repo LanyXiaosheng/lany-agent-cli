@@ -36,6 +36,12 @@ func (m *UI) loadPromptHistory() tea.Cmd {
 		texts := make([]string, 0, len(messages))
 		for _, msg := range messages {
 			if text := msg.Content().Text; text != "" {
+				// Skill invocations are stored as <loaded_skill> XML; keep
+				// them out of history recall so the raw markup never lands
+				// back in the editor.
+				if strings.HasPrefix(strings.TrimSpace(text), "<loaded_skill>") {
+					continue
+				}
 				texts = append(texts, text)
 			}
 			for _, sc := range msg.ShellCommands() {

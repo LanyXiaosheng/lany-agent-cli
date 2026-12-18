@@ -160,7 +160,7 @@ func TestGenericLanyInfoCompactAndExpanded(t *testing.T) {
 	collapsed := renderer.RenderTool(&sty, 86, &ToolRenderOpts{
 		Status: ToolStatusSuccess,
 		ToolCall: message.ToolCall{
-			Name:     "crush_info",
+			Name:     "lany_info",
 			Input:    "{}",
 			Finished: true,
 		},
@@ -174,7 +174,7 @@ func TestGenericLanyInfoCompactAndExpanded(t *testing.T) {
 	expanded := renderer.RenderTool(&sty, 86, &ToolRenderOpts{
 		Status: ToolStatusSuccess,
 		ToolCall: message.ToolCall{
-			Name:     "crush_info",
+			Name:     "lany_info",
 			Input:    "{}",
 			Finished: true,
 		},

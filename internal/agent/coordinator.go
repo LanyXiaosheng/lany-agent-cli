@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
+	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
@@ -606,6 +608,16 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 	runID := RunIDFromContext(ctx)
 	channel := ChannelFromContext(ctx)
 	c.syncSessionChannel(ctx, sessionID, channel)
+	// Headless runs and other callers may pass a raw "/skill args" or
+	// "/command args" prompt. Expand it here, before skill tracking sees
+	// the turn, so the model receives the same invocation the TUI sends.
+	prompt = c.expandSlashPrompt(prompt)
+
+	beforeLoaded := c.skillTracker.LoadedNames()
+	// A user invocation ("/skill-name args") arrives as a <loaded_skill>
+	// user message: mark it loaded here, and carry its allowed-tools into
+	// this turn's context so the permission service pre-approves them.
+	ctx = c.applyPromptSkill(ctx, prompt)
 	run := func() (*fantasy.AgentResult, error) {
 		return agent.Run(ctx, SessionAgentCall{
 			SessionID:         sessionID,
@@ -629,7 +641,6 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 			OnAuthRefresh:     c.makeAuthRefreshCallback(providerCfg),
 		})
 	}
-	beforeLoaded := c.skillTracker.LoadedNames()
 	result, originalErr := run()
 	logTurnSkillUsage(sessionID, prompt, c.skillsMgr.ActiveSkills(), c.skillTracker, beforeLoaded)
 
@@ -1058,6 +1069,38 @@ func mergeCallOptions(model Model, cfg config.ProviderConfig) (fantasy.ProviderO
 	return modelOptions, temp, topP, topK, freqPenalty, presPenalty
 }
 
+// expandSlashPrompt turns a raw "/name args" prompt into the same message
+// the UI would send: a <loaded_skill> invocation for a user-invocable skill,
+// or the rendered body of a matching custom command. Anything else is
+// returned unchanged.
+func (c *coordinator) expandSlashPrompt(prompt string) string {
+	name, args, ok := skills.ParseSlashPrompt(prompt)
+	if !ok {
+		return prompt
+	}
+	if c.skillsMgr != nil {
+		for _, skill := range c.skillsMgr.ActiveSkills() {
+			if skill != nil && skill.Name == name {
+				return skill.FormatInvocation(args)
+			}
+		}
+	}
+	if c.cfg != nil {
+		cmds, err := commands.LoadCustomCommands(c.cfg.Config(), c.cfg.WorkingDir())
+		if err != nil {
+			slog.Debug("Failed to load custom commands for slash prompt", "error", err)
+		} else {
+			for _, cmd := range cmds {
+				if cmd.Skill != nil || cmd.SlashName() != name {
+					continue
+				}
+				return cmd.Render(args)
+			}
+		}
+	}
+	return prompt
+}
+
 // skillOverrideOptions returns the prompt options carrying the
 // repository-scoped skill toggle overrides. They read the DB at Build
 // time, the same point where the config's disabled list is applied;
@@ -1079,10 +1122,16 @@ func (c *coordinator) skillOverrideOptions() []prompt.Option {
 		}
 		return names
 	}
-	return []prompt.Option{
+	opts := []prompt.Option{
 		prompt.WithWorkingDir(c.cfg.WorkingDir()),
 		prompt.WithSkillOverrides(disabled, enabled),
 	}
+	if c.skillsMgr != nil {
+		opts = append(opts, prompt.WithSkillsSource(func(context.Context) []*skills.Skill {
+			return c.skillsMgr.AllSkills()
+		}))
+	}
+	return opts
 }
 
 // skillToggleKey fingerprints everything that decides which skills the
@@ -1095,7 +1144,29 @@ func (c *coordinator) skillToggleKey(ctx context.Context) string {
 	}
 	repoDisabled, _ := c.sessions.SkillsDisabled(ctx)
 	repoEnabled, _ := c.sessions.SkillsEnabled(ctx)
-	return fmt.Sprint(configDisabled, repoDisabled, repoEnabled)
+	return fmt.Sprint(configDisabled, repoDisabled, repoEnabled, activeSkillsPromptKey(c.skillsMgr))
+}
+
+// activeSkillsPromptKey fingerprints the skill catalog the prompt renders
+// (name, description, and location), so a hot-reloaded SKILL.md add/edit/
+// remove rebuilds the system prompt on the next turn.
+func activeSkillsPromptKey(m *skills.Manager) string {
+	if m == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, s := range m.ActiveSkills() {
+		if s == nil || s.DisableModelInvocation {
+			continue
+		}
+		b.WriteString(s.Name)
+		b.WriteByte('\x00')
+		b.WriteString(s.Description)
+		b.WriteByte('\x00')
+		b.WriteString(s.SkillFilePath)
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // refreshSkillPrompt rebuilds the agent's system prompt when the skill
@@ -2027,7 +2098,7 @@ func (c *coordinator) UpdateModels(ctx context.Context) error {
 // config, crediting model in the bash attribution trailer. The trailer is
 // last-writer-wins on the shared tool list: a turn continued outside a
 // run, such as a queued follow-up, reports whatever model was built last.
-// crush_info reads the running call's selection and is unaffected.
+// lany_info reads the running call's selection and is unaffected.
 func (c *coordinator) updateAgentModels(ctx context.Context, agent SessionAgent, name string, model Model) error {
 	agentCfg, ok := c.cfg.Config().Agents[name]
 	if !ok {
@@ -2643,6 +2714,57 @@ func discoverSkills(cfg *config.ConfigStore) *skills.Manager {
 //
 // Logged at Info level under component=skills; heavy fields are elided when
 // there is nothing interesting to report.
+// promptSkillName returns the skill name from a <loaded_skill> user
+// invocation, or "" when prompt is not a skill invocation.
+func promptSkillName(prompt string) string {
+	trimmed := strings.TrimSpace(prompt)
+	const (
+		openTag  = "<loaded_skill>"
+		closeTag = "</loaded_skill>"
+	)
+	if !strings.HasPrefix(trimmed, openTag) {
+		return ""
+	}
+	end := strings.Index(trimmed, closeTag)
+	if end < 0 {
+		return ""
+	}
+	var invocation struct {
+		Name string `xml:"name"`
+	}
+	if err := xml.Unmarshal([]byte(trimmed[:end+len(closeTag)]), &invocation); err != nil {
+		return ""
+	}
+	return invocation.Name
+}
+
+// applyPromptSkill records a user skill invocation and adds the skill's
+// allowed-tools to the turn context. Only user-invoked skills apply; a
+// skill loaded indirectly by the model does not expand its permissions.
+func (c *coordinator) applyPromptSkill(ctx context.Context, prompt string) context.Context {
+	name := promptSkillName(prompt)
+	if name == "" {
+		return ctx
+	}
+	if c.skillTracker != nil {
+		c.skillTracker.MarkLoaded(name)
+	}
+	if c.skillsMgr == nil {
+		return ctx
+	}
+	for _, skill := range c.skillsMgr.ActiveSkills() {
+		if skill == nil || skill.Name != name {
+			continue
+		}
+		if len(skill.AllowedTools) > 0 {
+			slog.Debug("Skill allowed-tools active for turn", "skill", name, "tools", []string(skill.AllowedTools))
+			return permission.WithExtraAllowedTools(ctx, []string(skill.AllowedTools))
+		}
+		break
+	}
+	return ctx
+}
+
 func logTurnSkillUsage(
 	sessionID string,
 	prompt string,

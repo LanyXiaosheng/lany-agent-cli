@@ -547,13 +547,13 @@ func TestCrushInfo_Skills_MixedLoadedUnloaded(t *testing.T) {
 	allSkills := []*skills.Skill{
 		{Name: "go-doc", Builtin: false},
 		{Name: "bash", Builtin: false},
-		{Name: "crush-config", Builtin: true},
+		{Name: "lany-config", Builtin: true},
 	}
 	activeSkills := allSkills
 
 	tracker := skills.NewTracker(activeSkills)
 	tracker.MarkLoaded("bash")
-	tracker.MarkLoaded("crush-config")
+	tracker.MarkLoaded("lany-config")
 
 	cfg := config.NewTestStore(&config.Config{
 		Providers: csync.NewMap[string, config.ProviderConfig](),
@@ -561,7 +561,7 @@ func TestCrushInfo_Skills_MixedLoadedUnloaded(t *testing.T) {
 	output := buildCrushInfo(t.Context(), cfg, nil, allSkills, activeSkills, tracker)
 	require.Contains(t, output, "[skills]")
 	require.Contains(t, output, "bash = user, loaded")
-	require.Contains(t, output, "crush-config = builtin, loaded")
+	require.Contains(t, output, "lany-config = builtin, loaded")
 	require.Contains(t, output, "go-doc = user, unloaded")
 }
 
@@ -570,12 +570,12 @@ func TestCrushInfo_Skills_DisabledSkills(t *testing.T) {
 
 	allSkills := []*skills.Skill{
 		{Name: "bash", Builtin: false},
-		{Name: "crush-config", Builtin: true},
+		{Name: "lany-config", Builtin: true},
 		{Name: "image-convert", Builtin: false},
 	}
 	activeSkills := []*skills.Skill{
 		{Name: "bash", Builtin: false},
-		{Name: "crush-config", Builtin: true},
+		{Name: "lany-config", Builtin: true},
 	}
 
 	tracker := skills.NewTracker(activeSkills)
@@ -587,7 +587,7 @@ func TestCrushInfo_Skills_DisabledSkills(t *testing.T) {
 	output := buildCrushInfo(t.Context(), cfg, nil, allSkills, activeSkills, tracker)
 	require.Contains(t, output, "[skills]")
 	require.Contains(t, output, "bash = user, unloaded")
-	require.Contains(t, output, "crush-config = builtin, unloaded")
+	require.Contains(t, output, "lany-config = builtin, unloaded")
 	require.Contains(t, output, "image-convert = user, disabled")
 }
 
@@ -595,7 +595,7 @@ func TestCrushInfo_Skills_RepoEnabledNotListedDisabled(t *testing.T) {
 	t.Parallel()
 
 	// A config-disabled skill the repository enabled back: the manager
-	// returns it as active, so crush_info must not also list it as
+	// returns it as active, so lany_info must not also list it as
 	// disabled.
 	allSkills := []*skills.Skill{
 		{Name: "bash", Builtin: false},
@@ -644,7 +644,7 @@ func TestCrushInfo_Skills_BuiltinOrigin(t *testing.T) {
 	t.Parallel()
 
 	allSkills := []*skills.Skill{
-		{Name: "crush-config", Builtin: true},
+		{Name: "lany-config", Builtin: true},
 		{Name: "my-skill", Builtin: false},
 	}
 	activeSkills := allSkills
@@ -654,7 +654,7 @@ func TestCrushInfo_Skills_BuiltinOrigin(t *testing.T) {
 		Providers: csync.NewMap[string, config.ProviderConfig](),
 	})
 	output := buildCrushInfo(t.Context(), cfg, nil, allSkills, activeSkills, tracker)
-	require.Contains(t, output, "crush-config = builtin, unloaded")
+	require.Contains(t, output, "lany-config = builtin, unloaded")
 	require.Contains(t, output, "my-skill = user, unloaded")
 }
 

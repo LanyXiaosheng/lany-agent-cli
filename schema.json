@@ -1031,7 +1031,7 @@
           "items": {
             "type": "string",
             "examples": [
-              "crush-config"
+              "lany-config"
             ]
           },
           "type": "array",
@@ -1231,9 +1231,12 @@
             "responses",
             "messages",
             "hyper",
+            "cc-switch",
+            "ccswitch",
             "litellm",
             "llamacpp",
             "lmstudio",
+            "magpie",
             "ollama",
             "omlx"
           ],
@@ -1440,13 +1443,14 @@
         "active_theme": {
           "type": "string",
           "description": "Name of the currently active theme",
-          "default": "charmtone-panther",
+          "default": "lany-aurora",
           "examples": [
+            "lany-aurora",
+            "lany-ink",
+            "lany-daylight",
             "charmtone-panther",
             "gruvbox-dark",
-            "rose-pine",
-            "keanu",
-            "kitt"
+            "rose-pine"
           ]
         },
         "completions": {

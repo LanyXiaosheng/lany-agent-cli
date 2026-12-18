@@ -56,7 +56,7 @@ var _ Dialog = (*SkillToggles)(nil)
 // NewSkillsToggles creates a new skills toggles dialog.
 func NewSkillsToggles(com *common.Common, items []SkillToggleItem) *SkillToggles {
 	m := &SkillToggles{items: items}
-	m.init(com, m, "Toggle Skills", "No skills configured.")
+	m.init(com, m, "技能开关", "未配置技能。")
 	return m
 }
 
@@ -87,7 +87,7 @@ func (m *SkillToggles) toggleRows(MCPToggleScope) []toggleRow {
 		switch {
 		case item.Error != "":
 			r.mark, r.plainMark = t.Tool.IconError.Render(), styles.ToolError
-			r.status, r.statusStyle = "error", t.Tool.IconError.UnsetString()
+			r.status, r.statusStyle = "错误", t.Tool.IconError.UnsetString()
 		case !m.itemDisabled(item):
 			r.mark, r.plainMark = t.Tool.IconSuccess.Render(), styles.CheckIcon
 		}

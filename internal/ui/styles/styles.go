@@ -711,6 +711,23 @@ type Styles struct {
 		Normal  lipgloss.Style
 		Focused lipgloss.Style
 		Match   lipgloss.Style
+
+		// Slash command card. Card and SelectedRow carry the card and
+		// selected-row backgrounds; the remaining styles are foreground
+		// roles layered over them.
+		Card        lipgloss.Style
+		Border      lipgloss.Style
+		Title       lipgloss.Style
+		TitleInfo   lipgloss.Style
+		Section     lipgloss.Style
+		Divider     lipgloss.Style
+		Name        lipgloss.Style
+		Hint        lipgloss.Style
+		Description lipgloss.Style
+		Accent      lipgloss.Style
+		SelectedRow lipgloss.Style
+		FooterKey   lipgloss.Style
+		FooterDesc  lipgloss.Style
 	}
 
 	// Attachments styles

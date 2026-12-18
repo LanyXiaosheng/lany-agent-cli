@@ -40,6 +40,11 @@ type Prompt struct {
 	// Build time: which skills the repository disabled and which it
 	// re-enabled over the config. Nil means no overrides.
 	skillOverrides func(ctx context.Context) (disabled, enabled []string)
+
+	// skillsSource supplies the skill catalog from a shared manager
+	// instead of rediscovering builtins and configured paths on every
+	// prompt build. Nil falls back to local discovery.
+	skillsSource func(ctx context.Context) []*skills.Skill
 }
 
 type PromptDat struct {
@@ -125,6 +130,15 @@ func WithSkillOverrides(disabled, enabled func(ctx context.Context) []string) Op
 			}
 			return d, e
 		}
+	}
+}
+
+// WithSkillsSource makes the prompt read its skill catalog from the given
+// function instead of rediscovering builtins and configured paths. This keeps
+// the prompt in sync with the skills manager's live, hot-reloaded catalog.
+func WithSkillsSource(source func(ctx context.Context) []*skills.Skill) Option {
+	return func(p *Prompt) {
+		p.skillsSource = source
 	}
 }
 
@@ -239,24 +253,29 @@ func (p *Prompt) promptData(ctx context.Context, provider, model string, store *
 	// Discover and load skills metadata.
 	var availSkillXML string
 
-	// Start with builtin skills.
-	allSkills := skills.DiscoverBuiltin()
-	builtinNames := make(map[string]bool, len(allSkills))
-	for _, s := range allSkills {
-		builtinNames[s.Name] = true
-	}
-
-	// Discover user skills from configured paths.
-	if len(cfg.Options.SkillsPaths) > 0 {
-		expandedPaths := make([]string, 0, len(cfg.Options.SkillsPaths))
-		for _, pth := range cfg.Options.SkillsPaths {
-			expandedPaths = append(expandedPaths, ExpandPath(pth, store))
+	var allSkills []*skills.Skill
+	if p.skillsSource != nil {
+		allSkills = p.skillsSource(ctx)
+	} else {
+		// Start with builtin skills.
+		allSkills = skills.DiscoverBuiltin()
+		builtinNames := make(map[string]bool, len(allSkills))
+		for _, s := range allSkills {
+			builtinNames[s.Name] = true
 		}
-		for _, userSkill := range skills.Discover(expandedPaths) {
-			if builtinNames[userSkill.Name] {
-				slog.Warn("User skill overrides builtin skill", "name", userSkill.Name)
+
+		// Discover user skills from configured paths.
+		if len(cfg.Options.SkillsPaths) > 0 {
+			expandedPaths := make([]string, 0, len(cfg.Options.SkillsPaths))
+			for _, pth := range cfg.Options.SkillsPaths {
+				expandedPaths = append(expandedPaths, ExpandPath(pth, store))
 			}
-			allSkills = append(allSkills, userSkill)
+			for _, userSkill := range skills.Discover(expandedPaths) {
+				if builtinNames[userSkill.Name] {
+					slog.Warn("User skill overrides builtin skill", "name", userSkill.Name)
+				}
+				allSkills = append(allSkills, userSkill)
+			}
 		}
 	}
 

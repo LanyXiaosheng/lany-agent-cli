@@ -378,9 +378,9 @@ func (m *UI) landingStarterRows(width int) []string {
 	}
 
 	shortcuts := [][2]string{
-		{padOrTrunc(keycap("@"), 5) + desc("引用文件"), padOrTrunc(keycap("/"), 5) + desc("命令面板")},
+		{padOrTrunc(keycap("@"), 5) + desc("引用文件"), padOrTrunc(keycap("/"), 5) + desc("引用技能")},
 		{padOrTrunc(keycap("!"), 5) + desc("终端直跑"), padOrTrunc(keycap("^L"), 5) + desc("切换模型")},
-		{padOrTrunc(keycap("^S"), 5) + desc("历史会话"), padOrTrunc(keycap("^P"), 5) + desc("主题设置")},
+		{padOrTrunc(keycap("^S"), 5) + desc("历史会话"), padOrTrunc(keycap("^P"), 5) + desc("命令面板")},
 	}
 
 	if width < 76 {

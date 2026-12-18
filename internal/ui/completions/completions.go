@@ -25,6 +25,15 @@ const (
 	minWidth  = 10
 	maxWidth  = 100
 
+	// The slash card shows at most 9 content rows, plus its top border,
+	// footer, and bottom border, for 12 lines total.
+	maxSlashRows    = 9
+	slashCardWidth  = 68
+	slashCardChrome = 3
+
+	slashSectionCommands = "命令"
+	slashSectionSkills   = "技能"
+
 	tierExactName = iota
 	tierPrefixName
 	tierPathSegment
@@ -66,9 +75,16 @@ type Completions struct {
 	normalStyle  lipgloss.Style
 	focusedStyle lipgloss.Style
 	matchStyle   lipgloss.Style
+	slashStyles  SlashStyles
+
+	// slashCard switches rendering to the grouped slash command card.
+	slashCard bool
 
 	allItems []list.FilterableItem
 	filtered []list.FilterableItem
+
+	// heightLimit caps the popup height for the flat file/resource list.
+	heightLimit int
 }
 
 type namePriorityRule struct {
@@ -109,6 +125,7 @@ func New(normalStyle, focusedStyle, matchStyle lipgloss.Style) *Completions {
 		normalStyle:  normalStyle,
 		focusedStyle: focusedStyle,
 		matchStyle:   matchStyle,
+		heightLimit:  maxHeight,
 	}
 }
 
@@ -125,6 +142,27 @@ func (c *Completions) SetStyles(normalStyle, focusedStyle, matchStyle lipgloss.S
 			ci.setStyles(normalStyle, focusedStyle, matchStyle)
 		}
 	}
+	for _, item := range c.filtered {
+		if h, ok := item.(*sectionHeaderItem); ok {
+			h.setStyles(normalStyle)
+		}
+	}
+}
+
+// SetSlashStyles updates the theme styles used by the slash command card
+// and restyles any slash entries already loaded.
+func (c *Completions) SetSlashStyles(s SlashStyles) {
+	c.slashStyles = s
+	for _, item := range c.allItems {
+		if ci, ok := item.(*CompletionItem); ok {
+			ci.setSlashStyles(s)
+		}
+	}
+	for _, item := range c.filtered {
+		if h, ok := item.(*sectionHeaderItem); ok {
+			h.setSlashStyles(s)
+		}
+	}
 }
 
 // IsOpen returns whether the completions popup is open.
@@ -139,6 +177,12 @@ func (c *Completions) Query() string {
 
 // Size returns the visible size of the popup.
 func (c *Completions) Size() (width, height int) {
+	if c.slashCard {
+		if len(c.filtered) == 0 {
+			return c.width, 0
+		}
+		return c.width, c.height + slashCardChrome
+	}
 	visible := len(c.filtered)
 	return c.width, min(visible, c.height)
 }
@@ -164,6 +208,72 @@ func (c *Completions) Open(depth, limit int, hostFiles func() []string) tea.Cmd 
 		wg.Wait()
 		return msg
 	}
+}
+
+// SetSkills opens the popup with the given skill items and rebuilds the
+// list. Unlike Open, no filesystem or MCP loading is involved.
+func (c *Completions) SetSkills(skills []SkillCompletionValue) {
+	c.SetSlashCompletions(nil, skills)
+}
+
+// SetSlashCompletions opens the popup with built-in slash commands and
+// skills, grouped under section headings. Commands are listed first.
+func (c *Completions) SetSlashCompletions(commands []SlashCommandCompletionValue, skills []SkillCompletionValue) {
+	items := make([]list.FilterableItem, 0, len(commands)+len(skills))
+	for _, cmd := range commands {
+		text := "/" + cmd.Name
+		if cmd.ArgumentHint != "" {
+			text += " " + cmd.ArgumentHint
+		}
+		if cmd.Description != "" {
+			text += "  " + cmd.Description
+		}
+		item := NewCompletionItem(
+			text,
+			cmd,
+			c.normalStyle,
+			c.focusedStyle,
+			c.matchStyle,
+		)
+		item.section = slashSectionCommands
+		item.slash = &slashItem{
+			name:        "/" + cmd.Name,
+			hint:        cmd.ArgumentHint,
+			description: cmd.Description,
+			styles:      c.slashStyles,
+		}
+		items = append(items, item)
+	}
+	for _, skill := range skills {
+		text := "/" + skill.Name
+		if skill.Description != "" {
+			text += "  " + skill.Description
+		}
+		item := NewCompletionItem(
+			text,
+			skill,
+			c.normalStyle,
+			c.focusedStyle,
+			c.matchStyle,
+		)
+		item.section = slashSectionSkills
+		item.slash = &slashItem{
+			name:        "/" + skill.Name,
+			description: skill.Description,
+			styles:      c.slashStyles,
+		}
+		items = append(items, item)
+	}
+
+	c.open = true
+	c.query = ""
+	c.allItems = items
+	c.slashCard = true
+	c.list.SetReverse(false)
+	c.buildFiltered(append([]list.FilterableItem(nil), items...))
+	c.list.SetFilter("")
+	c.list.Focus()
+	c.updateSize()
 }
 
 // SetItems sets the files and MCP resources and rebuilds the merged list.
@@ -197,15 +307,18 @@ func (c *Completions) SetItems(files []FileCompletionValue, resources []Resource
 	c.open = true
 	c.query = ""
 	c.allItems = items
+	c.slashCard = false
 	c.filtered = append([]list.FilterableItem(nil), items...)
+	c.list.SetReverse(true)
+	c.heightLimit = maxHeight
 	c.list.SetItems(c.filtered...)
 	c.list.SetFilter("")
 	c.list.Focus()
 
 	c.width = maxWidth
-	c.height = ordered.Clamp(len(items), int(minHeight), int(maxHeight))
+	c.height = ordered.Clamp(len(items), int(minHeight), c.heightLimit)
 	c.list.SetSize(c.width, c.height)
-	c.list.SelectFirst()
+	c.selectFirstSelectable()
 	c.list.ScrollToSelected()
 
 	c.updateSize()
@@ -234,8 +347,7 @@ func (c *Completions) Filter(query string) {
 
 func (c *Completions) applyNamePriorityFilter(query string) {
 	if query == "" {
-		c.filtered = append([]list.FilterableItem(nil), c.allItems...)
-		c.list.SetItems(c.filtered...)
+		c.buildFiltered(append([]list.FilterableItem(nil), c.allItems...))
 		return
 	}
 
@@ -267,8 +379,65 @@ func (c *Completions) applyNamePriorityFilter(query string) {
 	for i, r := range ranked {
 		filtered[i] = r.item
 	}
-	c.filtered = filtered
-	c.list.SetItems(c.filtered...)
+	c.buildFiltered(filtered)
+}
+
+// buildFiltered installs the display list, inserting section headings for
+// grouped items (in order of first appearance in allItems) while leaving
+// ungrouped lists unchanged.
+func (c *Completions) buildFiltered(matched []list.FilterableItem) {
+	var sections []string
+	seen := make(map[string]struct{})
+	for _, it := range c.allItems {
+		ci, ok := it.(*CompletionItem)
+		if !ok || ci.section == "" {
+			continue
+		}
+		if _, dup := seen[ci.section]; dup {
+			continue
+		}
+		seen[ci.section] = struct{}{}
+		sections = append(sections, ci.section)
+	}
+	if len(sections) == 0 {
+		c.filtered = matched
+		c.list.SetItems(c.filtered...)
+		return
+	}
+
+	groups := make(map[string][]list.FilterableItem, len(sections))
+	var ungrouped []list.FilterableItem
+	for _, it := range matched {
+		ci, ok := it.(*CompletionItem)
+		if !ok {
+			continue
+		}
+		if ci.section == "" {
+			ungrouped = append(ungrouped, it)
+			continue
+		}
+		groups[ci.section] = append(groups[ci.section], it)
+	}
+	display := make([]list.FilterableItem, 0, len(matched)+len(sections))
+	headerCount := 0
+	for _, title := range sections {
+		items := groups[title]
+		if len(items) == 0 {
+			continue
+		}
+		var header list.FilterableItem
+		if c.slashCard {
+			header = newSlashSectionHeaderItem(title, c.slashStyles, headerCount > 0)
+		} else {
+			header = newSectionHeaderItem(title, c.normalStyle)
+		}
+		headerCount++
+		display = append(display, header)
+		display = append(display, items...)
+	}
+	display = append(display, ungrouped...)
+	c.filtered = display
+	c.list.SetItems(display...)
 }
 
 func namePriorityTier(path, queryLower string) int {
@@ -310,6 +479,15 @@ func hasPathSegment(pathLower, queryLower string) bool {
 }
 
 func (c *Completions) updateSize() {
+	if c.slashCard {
+		c.width = slashCardWidth
+		c.height = ordered.Clamp(len(c.filtered), int(minHeight), maxSlashRows)
+		c.list.SetSize(c.width-2, c.height)
+		c.selectFirstSelectable()
+		c.list.ScrollToSelected()
+		return
+	}
+
 	items := c.filtered
 	start, end := c.list.VisibleItemIndices()
 	width := 0
@@ -322,10 +500,33 @@ func (c *Completions) updateSize() {
 		width = max(width, ansi.StringWidth(s))
 	}
 	c.width = ordered.Clamp(width+2, int(minWidth), int(maxWidth))
-	c.height = ordered.Clamp(len(items), int(minHeight), int(maxHeight))
+	c.height = ordered.Clamp(len(items), int(minHeight), c.heightLimit)
 	c.list.SetSize(c.width, c.height)
-	c.list.SelectFirst()
+	c.selectFirstSelectable()
 	c.list.ScrollToSelected()
+}
+
+// selectFirstSelectable selects the first entry that carries a value,
+// skipping section headings.
+func (c *Completions) selectFirstSelectable() {
+	for i, item := range c.filtered {
+		if _, ok := item.(*CompletionItem); ok {
+			c.list.SetSelected(i)
+			return
+		}
+	}
+	c.list.SetSelected(-1)
+}
+
+// selectedSelectable reports whether the current selection is a completion
+// entry rather than a heading.
+func (c *Completions) selectedSelectable() bool {
+	idx := c.list.Selected()
+	if idx < 0 || idx >= len(c.filtered) {
+		return false
+	}
+	_, ok := c.filtered[idx].(*CompletionItem)
+	return ok
 }
 
 // HasItems returns whether there are visible items.
@@ -357,6 +558,12 @@ func (c *Completions) Update(msg tea.KeyPressMsg) (tea.Msg, bool) {
 		return c.selectCurrent(true), true
 
 	case key.Matches(msg, c.keyMap.Select):
+		if !c.HasItems() {
+			// Nothing to select: close and let the key fall through to the
+			// editor instead of swallowing it.
+			c.Close()
+			return nil, false
+		}
 		return c.selectCurrent(false), true
 
 	case key.Matches(msg, c.keyMap.Cancel):
@@ -369,24 +576,38 @@ func (c *Completions) Update(msg tea.KeyPressMsg) (tea.Msg, bool) {
 
 // selectPrev selects the previous item with circular navigation.
 func (c *Completions) selectPrev() {
-	items := c.filtered
-	if len(items) == 0 {
+	if len(c.filtered) == 0 {
 		return
 	}
-	if !c.list.SelectPrev() {
-		c.list.WrapToEnd()
+	for range len(c.filtered) {
+		if !c.list.SelectPrev() {
+			c.list.WrapToEnd()
+		}
+		if c.selectedSelectable() {
+			break
+		}
+	}
+	if !c.selectedSelectable() {
+		c.selectFirstSelectable()
 	}
 	c.list.ScrollToSelected()
 }
 
 // selectNext selects the next item with circular navigation.
 func (c *Completions) selectNext() {
-	items := c.filtered
-	if len(items) == 0 {
+	if len(c.filtered) == 0 {
 		return
 	}
-	if !c.list.SelectNext() {
-		c.list.WrapToStart()
+	for range len(c.filtered) {
+		if !c.list.SelectNext() {
+			c.list.WrapToStart()
+		}
+		if c.selectedSelectable() {
+			break
+		}
+	}
+	if !c.selectedSelectable() {
+		c.selectFirstSelectable()
 	}
 	c.list.ScrollToSelected()
 }
@@ -423,6 +644,16 @@ func (c *Completions) selectCurrent(keepOpen bool) tea.Msg {
 			Value:    item,
 			KeepOpen: keepOpen,
 		}
+	case SkillCompletionValue:
+		return SelectionMsg[SkillCompletionValue]{
+			Value:    item,
+			KeepOpen: keepOpen,
+		}
+	case SlashCommandCompletionValue:
+		return SelectionMsg[SlashCommandCompletionValue]{
+			Value:    item,
+			KeepOpen: keepOpen,
+		}
 	default:
 		return nil
 	}
@@ -437,6 +668,9 @@ func (c *Completions) Render() string {
 	items := c.filtered
 	if len(items) == 0 {
 		return ""
+	}
+	if c.slashCard {
+		return c.renderSlashCard()
 	}
 
 	return c.list.List.Render()

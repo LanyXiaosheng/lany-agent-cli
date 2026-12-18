@@ -52,7 +52,7 @@ var DefaultPrunePolicy = PrunePolicy{
 	ProtectTokens:  40_000,
 	ProtectTurns:   2,
 	MinimumReclaim: 20_000,
-	ProtectedTools: []string{"question", "todos", "agent", "agentic_fetch", "crush_info"},
+	ProtectedTools: []string{"question", "todos", "agent", "agentic_fetch", "lany_info"},
 }
 
 const (

@@ -186,6 +186,16 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 
 	app.setupEvents()
 
+	// Watch skill roots so SKILL.md additions, edits, and removals are
+	// picked up without restarting the workspace.
+	if app.Skills != nil {
+		app.Skills.StartWatcher(app.eventsCtx)
+		app.cleanupFuncs = append(app.cleanupFuncs, func(context.Context) error {
+			app.Skills.StopWatcher()
+			return nil
+		})
+	}
+
 	// Start the pinentry watcher so terminal-based GPG passphrase prompts
 	// (pinentry-curses/pinentry-tty) get exclusive terminal access while a
 	// shell command runs. It only polls while commands are executing, and

@@ -292,16 +292,15 @@ interactions:
       direct and factual, like handing off work to a teammate\\n</final_answers>\\n\\n<env>\\nWorking
       directory: /tmp/crush-test/TestCoderAgent/prism-flash/ls_tool\\nIs directory
       a git repo: no\\nPlatform: linux\\nToday's date: 1/1/2025\\n\\n</env>\\n\\n\\n\\n<available_skills>\\n
-      \ <skill>\\n    <name>crush-hooks</name>\\n    <description>Use when the user
-      wants to add, write, debug, or configure a Crush hook — gating or blocking tool
-      calls, approving or rewriting tool input before execution, injecting context
-      into tool results, or troubleshooting hook behavior in crush.json.</description>\\n
-      \   <location>crush://skills/crush-hooks/SKILL.md</location>\\n    <type>builtin</type>\\n
-      \ </skill>\\n  <skill>\\n    <name>jq</name>\\n    <description>Use when the
-      user needs to query, filter, reshape, extract, create, or construct JSON data
-      — including API responses, config files, log output, or any structured data
-      — or when helping the user write or debug JSON transformations.</description>\\n
-      \   <location>crush://skills/jq/SKILL.md</location>\\n    <type>builtin</type>\\n
+      \ <skill>\\n    <name>jq</name>\\n    <description>Use when the user needs to
+      query, filter, reshape, extract, create, or construct JSON data — including
+      API responses, config files, log output, or any structured data — or when helping
+      the user write …</description>\\n    <location>lany://skills/jq/SKILL.md</location>\\n
+      \   <type>builtin</type>\\n  </skill>\\n  <skill>\\n    <name>lany-hooks</name>\\n
+      \   <description>Use when the user wants to add, write, debug, or configure
+      a Crush hook — gating or blocking tool calls, approving or rewriting tool input
+      before execution, injecting context into tool results, or tro…</description>\\n
+      \   <location>lany://skills/lany-hooks/SKILL.md</location>\\n    <type>builtin</type>\\n
       \ </skill>\\n</available_skills>\\n\\n<skills_usage>\\nThe `<description>` of
       each skill is a TRIGGER — it tells you *when* a skill applies. It is NOT a specification
       of what the skill does or how to do it. The procedure, scripts, commands, references,
@@ -315,14 +314,17 @@ interactions:
       you already know how to do the task. Do NOT infer a skill's behavior from its
       name or description. If you find yourself about to run `bash`, `edit`, or any
       task-doing tool for a skill-eligible request without having just viewed the
-      SKILL.md, stop and load the skill first.\\n\\nBuiltin skills (type=builtin)
-      use virtual `crush://skills/...` location identifiers. The \\\"crush://\\\"
-      prefix is NOT a URL, network address, or MCP resource — it is a special internal
-      identifier the View tool understands natively. Pass the `<location>` verbatim
-      to View.\\n\\nDo not use MCP tools (including read_mcp_resource) to load skills.\\nIf
-      a skill mentions scripts, references, or assets, they live in the same folder
-      as the skill itself (e.g., scripts/, references/, assets/ subdirectories within
-      the skill's folder).\\n</skills_usage>\\n\\n\\n\\n\\n\",\"role\":\"system\"},{\"content\":\"<system_reminder>This
+      SKILL.md, stop and load the skill first.\\n\\nIf a user message is a `<loaded_skill>`
+      element, the skill was invoked explicitly by the user: its `<instructions>`
+      are already loaded, so follow them directly without viewing the SKILL.md again.
+      The `<location>` still points at the skill's folder for scripts, references,
+      and assets.\\n\\nBuiltin skills (type=builtin) use virtual `lany://skills/...`
+      location identifiers. The \\\"lany://\\\" prefix is NOT a URL, network address,
+      or MCP resource — it is a special internal identifier the View tool understands
+      natively. Pass the `<location>` verbatim to View.\\n\\nDo not use MCP tools
+      (including read_mcp_resource) to load skills.\\nIf a skill mentions scripts,
+      references, or assets, they live in the same folder as the skill itself (e.g.,
+      scripts/, references/, assets/ subdirectories within the skill's folder).\\n</skills_usage>\\n\\n\\n\\n\\n\",\"role\":\"system\"},{\"content\":\"<system_reminder>This
       is a reminder that your todo list is currently empty. DO NOT mention this to
       the user explicitly because they are already aware.\\nIf you are working on
       tasks that would benefit from a todo list please use the \\\"todos\\\" tool
@@ -768,16 +770,15 @@ interactions:
       direct and factual, like handing off work to a teammate\\n</final_answers>\\n\\n<env>\\nWorking
       directory: /tmp/crush-test/TestCoderAgent/prism-flash/ls_tool\\nIs directory
       a git repo: no\\nPlatform: linux\\nToday's date: 1/1/2025\\n\\n</env>\\n\\n\\n\\n<available_skills>\\n
-      \ <skill>\\n    <name>crush-hooks</name>\\n    <description>Use when the user
-      wants to add, write, debug, or configure a Crush hook — gating or blocking tool
-      calls, approving or rewriting tool input before execution, injecting context
-      into tool results, or troubleshooting hook behavior in crush.json.</description>\\n
-      \   <location>crush://skills/crush-hooks/SKILL.md</location>\\n    <type>builtin</type>\\n
-      \ </skill>\\n  <skill>\\n    <name>jq</name>\\n    <description>Use when the
-      user needs to query, filter, reshape, extract, create, or construct JSON data
-      — including API responses, config files, log output, or any structured data
-      — or when helping the user write or debug JSON transformations.</description>\\n
-      \   <location>crush://skills/jq/SKILL.md</location>\\n    <type>builtin</type>\\n
+      \ <skill>\\n    <name>jq</name>\\n    <description>Use when the user needs to
+      query, filter, reshape, extract, create, or construct JSON data — including
+      API responses, config files, log output, or any structured data — or when helping
+      the user write …</description>\\n    <location>lany://skills/jq/SKILL.md</location>\\n
+      \   <type>builtin</type>\\n  </skill>\\n  <skill>\\n    <name>lany-hooks</name>\\n
+      \   <description>Use when the user wants to add, write, debug, or configure
+      a Crush hook — gating or blocking tool calls, approving or rewriting tool input
+      before execution, injecting context into tool results, or tro…</description>\\n
+      \   <location>lany://skills/lany-hooks/SKILL.md</location>\\n    <type>builtin</type>\\n
       \ </skill>\\n</available_skills>\\n\\n<skills_usage>\\nThe `<description>` of
       each skill is a TRIGGER — it tells you *when* a skill applies. It is NOT a specification
       of what the skill does or how to do it. The procedure, scripts, commands, references,
@@ -791,14 +792,17 @@ interactions:
       you already know how to do the task. Do NOT infer a skill's behavior from its
       name or description. If you find yourself about to run `bash`, `edit`, or any
       task-doing tool for a skill-eligible request without having just viewed the
-      SKILL.md, stop and load the skill first.\\n\\nBuiltin skills (type=builtin)
-      use virtual `crush://skills/...` location identifiers. The \\\"crush://\\\"
-      prefix is NOT a URL, network address, or MCP resource — it is a special internal
-      identifier the View tool understands natively. Pass the `<location>` verbatim
-      to View.\\n\\nDo not use MCP tools (including read_mcp_resource) to load skills.\\nIf
-      a skill mentions scripts, references, or assets, they live in the same folder
-      as the skill itself (e.g., scripts/, references/, assets/ subdirectories within
-      the skill's folder).\\n</skills_usage>\\n\\n\\n\\n\\n\",\"role\":\"system\"},{\"content\":\"<system_reminder>This
+      SKILL.md, stop and load the skill first.\\n\\nIf a user message is a `<loaded_skill>`
+      element, the skill was invoked explicitly by the user: its `<instructions>`
+      are already loaded, so follow them directly without viewing the SKILL.md again.
+      The `<location>` still points at the skill's folder for scripts, references,
+      and assets.\\n\\nBuiltin skills (type=builtin) use virtual `lany://skills/...`
+      location identifiers. The \\\"lany://\\\" prefix is NOT a URL, network address,
+      or MCP resource — it is a special internal identifier the View tool understands
+      natively. Pass the `<location>` verbatim to View.\\n\\nDo not use MCP tools
+      (including read_mcp_resource) to load skills.\\nIf a skill mentions scripts,
+      references, or assets, they live in the same folder as the skill itself (e.g.,
+      scripts/, references/, assets/ subdirectories within the skill's folder).\\n</skills_usage>\\n\\n\\n\\n\\n\",\"role\":\"system\"},{\"content\":\"<system_reminder>This
       is a reminder that your todo list is currently empty. DO NOT mention this to
       the user explicitly because they are already aware.\\nIf you are working on
       tasks that would benefit from a todo list please use the \\\"todos\\\" tool

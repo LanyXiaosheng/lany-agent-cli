@@ -16,7 +16,12 @@ import (
 	"github.com/charmbracelet/crush/internal/skills"
 )
 
-const CrushInfoToolName = "crush_info"
+const (
+	// InfoToolName is the runtime-information tool exposed to the model.
+	InfoToolName = "lany_info"
+	// CrushInfoToolName is kept as an alias for compatibility.
+	CrushInfoToolName = InfoToolName
+)
 
 //go:embed crush_info.md
 var crushInfoDescription string
@@ -30,7 +35,7 @@ func NewCrushInfoTool(
 	skillTracker *skills.Tracker,
 ) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
-		CrushInfoToolName,
+		InfoToolName,
 		crushInfoDescription,
 		func(ctx context.Context, _ CrushInfoParams, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			return fantasy.NewTextResponse(buildCrushInfo(ctx, cfg, lspManager, skillsMgr.AllSkills(), skillsMgr.ActiveSkills(), skillTracker)), nil

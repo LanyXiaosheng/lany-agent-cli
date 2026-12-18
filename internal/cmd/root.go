@@ -104,6 +104,7 @@ func init() {
 		loginCmd,
 		statsCmd,
 		sessionCmd,
+		skillsCmd,
 	)
 }
 

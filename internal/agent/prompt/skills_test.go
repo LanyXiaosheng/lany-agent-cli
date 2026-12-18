@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/stretchr/testify/require"
 )
 
@@ -98,4 +99,27 @@ func TestPromptDataRepoDisabledSkillIsHidden(t *testing.T) {
 		"repo-disabled override must hide an otherwise enabled skill")
 	require.NotContains(t, out, "toggle-me",
 		"config-disabled skills stay hidden without an enabled override")
+}
+
+func TestPromptDataUsesInjectedSkillsSource(t *testing.T) {
+	_, _, store := newSkillPromptStore(t, nil, nil)
+
+	sourceCalled := false
+	p, err := NewPrompt("test", "Skills: {{.AvailSkillXML}}",
+		WithSkillOverrides(func(context.Context) []string { return []string{"toggle-me"} }, nil),
+		WithSkillsSource(func(context.Context) []*skills.Skill {
+			sourceCalled = true
+			return []*skills.Skill{
+				{Name: "from-manager", Description: "Injected skill.", SkillFilePath: "/live/from-manager/SKILL.md"},
+				{Name: "toggle-me", Description: "Turned off.", SkillFilePath: "/live/toggle-me/SKILL.md"},
+			}
+		}))
+	require.NoError(t, err)
+
+	out, err := p.Build(t.Context(), "test", "test", store)
+	require.NoError(t, err)
+	require.True(t, sourceCalled)
+	require.Contains(t, out, "from-manager")
+	require.NotContains(t, out, "toggle-me", "disabled-skill filtering still applies to injected skills")
+	require.NotContains(t, out, "always-on", "disk discovery is skipped when a source is supplied")
 }

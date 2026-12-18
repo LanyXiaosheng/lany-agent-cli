@@ -13,9 +13,14 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/home"
 	"github.com/charmbracelet/crush/internal/skills"
+	"gopkg.in/yaml.v3"
 )
 
-var namedArgPattern = regexp.MustCompile(`\$([A-Z][A-Z0-9_]*)`)
+var (
+	namedArgPattern      = regexp.MustCompile(`\$([A-Z][A-Z0-9_]*)`)
+	positionalArgPattern = regexp.MustCompile(`\$([1-9])\b`)
+	commandArgPattern    = regexp.MustCompile(`\$([A-Z][A-Z0-9_]*|[1-9])\b`)
+)
 
 const (
 	userCommandPrefix    = "user:"
@@ -42,12 +47,85 @@ type MCPPrompt struct {
 
 // CustomCommand represents a user-defined custom command loaded from markdown files.
 type CustomCommand struct {
-	ID        string
-	Name      string
-	Content   string
-	Arguments []Argument
-	// Skill is set when this command represents a user-invocable skill
+	ID           string
+	Name         string
+	Content      string
+	Description  string
+	ArgumentHint string
+	AllowedTools skills.StringList
+	Arguments    []Argument
+	// Skill is set when this command represents a user-invocable skill.
 	Skill *skills.Skill
+}
+
+// commandFrontmatter is the Claude Code-compatible metadata block accepted at
+// the top of a custom command Markdown file.
+type commandFrontmatter struct {
+	Description  string            `yaml:"description"`
+	ArgumentHint string            `yaml:"argument-hint"`
+	AllowedTools skills.StringList `yaml:"allowed-tools"`
+}
+
+// SlashName returns the name typed after "/" to run this command. Skills use
+// their skill name; file-based commands use their ID without the source
+// prefix (nested directories keep their colon-separated path).
+func (c CustomCommand) SlashName() string {
+	if c.Skill != nil {
+		return c.Skill.Name
+	}
+	name := c.ID
+	name = strings.TrimPrefix(name, userCommandPrefix)
+	name = strings.TrimPrefix(name, projectCommandPrefix)
+	if name == "" {
+		return c.Name
+	}
+	return name
+}
+
+// Render substitutes arguments into the command body. $ARGUMENTS receives the
+// full argument string, $1..$9 and named $PLACEHOLDER tokens consume
+// whitespace-separated arguments in order. When the body has no placeholder
+// and arguments were supplied, they are appended after a blank line.
+func (c CustomCommand) Render(args string) string {
+	content := c.Content
+	full := strings.TrimSpace(args)
+	tokens := strings.Fields(full)
+	hadPlaceholder := false
+	namedIdx := make(map[string]int)
+	nextNamed := 0
+
+	content = commandArgPattern.ReplaceAllStringFunc(content, func(match string) string {
+		name := match[1:]
+		hadPlaceholder = true
+		if name == "ARGUMENTS" {
+			return full
+		}
+		if len(name) == 1 && name[0] >= '1' && name[0] <= '9' {
+			idx := int(name[0] - '1')
+			if idx < len(tokens) {
+				return tokens[idx]
+			}
+			return ""
+		}
+		idx, ok := namedIdx[name]
+		if !ok {
+			idx = nextNamed
+			namedIdx[name] = idx
+			nextNamed++
+		}
+		if idx < len(tokens) {
+			return tokens[idx]
+		}
+		return ""
+	})
+
+	if !hadPlaceholder && full != "" {
+		if content != "" && !strings.HasSuffix(content, "\n") {
+			content += "\n\n"
+		}
+		content += full
+	}
+	return content
 }
 
 type commandSource struct {
@@ -56,30 +134,38 @@ type commandSource struct {
 }
 
 // LoadCustomCommands loads custom commands from multiple sources including
-// XDG config directory, home directory, and project directory.
-func LoadCustomCommands(cfg *config.Config) ([]CustomCommand, error) {
-	return loadAll(buildCommandSources(cfg))
+// XDG config directory, home directory, and project directory. workingDir
+// is used to find project-local Claude-compatible commands.
+func LoadCustomCommands(cfg *config.Config, workingDir string) ([]CustomCommand, error) {
+	return loadAll(buildCommandSources(cfg, workingDir))
 }
 
 // FromSkillCatalog converts user-invocable catalog entries into custom
-// command entries for the command palette.
+// command entries for the command palette. The display name is the slash
+// form ("/name") so selecting one in the palette inserts the same text a
+// user would type inline.
 func FromSkillCatalog(entries []skills.CatalogEntry) []CustomCommand {
 	commands := make([]CustomCommand, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.UserInvocable {
 			continue
 		}
-		name := entry.Label
-		if name == "" {
-			name = userCommandPrefix + entry.Name
+		name := "/" + entry.Name
+		if entry.Label != "" {
+			name = "/" + entry.Name
+		}
+		id := entry.Label
+		if id == "" {
+			id = userCommandPrefix + entry.Name
 		}
 		commands = append(commands, CustomCommand{
-			ID:   name,
+			ID:   id,
 			Name: name,
 			Skill: &skills.Skill{
 				Name:          entry.Name,
 				Description:   entry.Description,
 				SkillFilePath: entry.ID,
+				UserInvocable: true,
 			},
 		})
 	}
@@ -118,11 +204,14 @@ func LoadMCPPrompts() ([]MCPPrompt, error) {
 	return commands, nil
 }
 
-func buildCommandSources(cfg *config.Config) []commandSource {
+// buildCommandSources returns candidate command directories in priority
+// order: newer lany paths win over legacy crush paths, which win over
+// Claude Code's ~/.claude/commands and <project>/.claude/commands.
+func buildCommandSources(cfg *config.Config, workingDir string) []commandSource {
 	if config.IsClean() {
 		return nil
 	}
-	return []commandSource{
+	sources := []commandSource{
 		{
 			path:   filepath.Join(home.Config(), "lany", "commands"),
 			prefix: userCommandPrefix,
@@ -140,18 +229,40 @@ func buildCommandSources(cfg *config.Config) []commandSource {
 			prefix: userCommandPrefix,
 		},
 		{
+			path:   filepath.Join(home.Dir(), ".claude", "commands"),
+			prefix: userCommandPrefix,
+		},
+		{
 			path:   filepath.Join(cfg.Options.DataDirectory, "commands"),
 			prefix: projectCommandPrefix,
 		},
 	}
+	if workingDir != "" {
+		sources = append(sources, commandSource{
+			path:   filepath.Join(workingDir, ".claude", "commands"),
+			prefix: projectCommandPrefix,
+		})
+	}
+	return sources
 }
 
+// loadAll loads every source, keeping the first command seen for each ID so
+// an earlier (higher-priority) source shadows later ones with the same name.
 func loadAll(sources []commandSource) ([]CustomCommand, error) {
 	var commands []CustomCommand
+	seen := make(map[string]struct{})
 
 	for _, source := range sources {
-		if cmds, err := loadFromSource(source); err == nil {
-			commands = append(commands, cmds...)
+		cmds, err := loadFromSource(source)
+		if err != nil {
+			continue
+		}
+		for _, cmd := range cmds {
+			if _, dup := seen[cmd.ID]; dup {
+				continue
+			}
+			seen[cmd.ID] = struct{}{}
+			commands = append(commands, cmd)
 		}
 	}
 
@@ -189,33 +300,75 @@ func loadCommand(path, baseDir, prefix string) (CustomCommand, error) {
 	}
 
 	id := buildCommandID(path, baseDir, prefix)
+	raw := strings.TrimPrefix(string(content), "\ufeff")
+	cmd := CustomCommand{
+		ID:      id,
+		Name:    id,
+		Content: raw,
+	}
 
-	return CustomCommand{
-		ID:        id,
-		Name:      id,
-		Content:   string(content),
-		Arguments: extractArgNames(string(content)),
-	}, nil
+	if frontmatter, body, ok := splitCommandFrontmatter(raw); ok {
+		var meta commandFrontmatter
+		if err := yaml.Unmarshal([]byte(frontmatter), &meta); err != nil {
+			return CustomCommand{}, err
+		}
+		cmd.Content = strings.TrimLeft(body, "\r\n")
+		cmd.Description = strings.TrimSpace(meta.Description)
+		cmd.ArgumentHint = strings.TrimSpace(meta.ArgumentHint)
+		cmd.AllowedTools = meta.AllowedTools
+	}
+	cmd.Arguments = extractArgNames(cmd.Content)
+	return cmd, nil
+}
+
+// splitCommandFrontmatter separates an optional YAML frontmatter block
+// delimited by "---" lines from the Markdown body. A file without a closing
+// delimiter is treated as plain command content.
+func splitCommandFrontmatter(content string) (frontmatter, body string, ok bool) {
+	firstEnd := strings.IndexByte(content, '\n')
+	if firstEnd < 0 || strings.TrimSpace(content[:firstEnd]) != "---" {
+		return "", content, false
+	}
+	rest := content[firstEnd+1:]
+	offset := 0
+	for offset <= len(rest) {
+		lineEnd := strings.IndexByte(rest[offset:], '\n')
+		var line string
+		next := len(rest)
+		if lineEnd < 0 {
+			line = rest[offset:]
+		} else {
+			line = rest[offset : offset+lineEnd]
+			next = offset + lineEnd + 1
+		}
+		if strings.TrimSpace(line) == "---" {
+			return rest[:offset], rest[next:], true
+		}
+		if lineEnd < 0 {
+			break
+		}
+		offset = next
+	}
+	return "", content, false
 }
 
 func extractArgNames(content string) []Argument {
-	matches := namedArgPattern.FindAllStringSubmatch(content, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-
 	seen := make(map[string]bool)
 	var args []Argument
-
-	for _, match := range matches {
-		arg := match[1]
-		if !seen[arg] {
-			seen[arg] = true
-			// for normal custom commands, all args are required
-			args = append(args, Argument{ID: arg, Title: arg, Required: true})
+	add := func(arg, title string) {
+		if arg == "" || seen[arg] {
+			return
 		}
+		seen[arg] = true
+		// for normal custom commands, all args are required
+		args = append(args, Argument{ID: arg, Title: title, Required: true})
 	}
-
+	for _, match := range namedArgPattern.FindAllStringSubmatch(content, -1) {
+		add(match[1], match[1])
+	}
+	for _, match := range positionalArgPattern.FindAllStringSubmatch(content, -1) {
+		add(match[1], "$"+match[1])
+	}
 	return args
 }
 

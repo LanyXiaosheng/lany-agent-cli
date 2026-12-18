@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -33,6 +34,37 @@ func hookApproved(ctx context.Context, toolCallID string) bool {
 	}
 	v, _ := ctx.Value(hookApprovalKey{}).(string)
 	return v == toolCallID
+}
+
+// extraAllowedToolsKey carries tools pre-approved by an invoked skill's
+// allowed-tools frontmatter for the duration of one turn.
+type extraAllowedToolsKey struct{}
+
+// WithExtraAllowedTools returns a context whose permission checks
+// pre-approve the given tools for the turn; entries may be a tool name
+// ("bash") or tool:action ("bash:execute"), matched case-insensitively.
+func WithExtraAllowedTools(ctx context.Context, tools []string) context.Context {
+	if len(tools) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, extraAllowedToolsKey{}, slices.Clone(tools))
+}
+
+func extraAllowedTools(ctx context.Context) []string {
+	tools, _ := ctx.Value(extraAllowedToolsKey{}).([]string)
+	return tools
+}
+
+// matchToolAllowed reports whether toolName/action matches an allowlist
+// entry, ignoring case so Claude-style capitalized tool names work.
+func matchToolAllowed(list []string, toolName, action string) bool {
+	key := toolName + ":" + action
+	for _, entry := range list {
+		if strings.EqualFold(entry, toolName) || strings.EqualFold(entry, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // promptGrantedKey is the context key for the callback run when a prompt
@@ -323,6 +355,11 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 	// Check if the tool/action combination is in the allowlist
 	commandKey := opts.ToolName + ":" + opts.Action
 	if slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName) {
+		return true, nil
+	}
+	// A user-invoked skill may pre-approve its own allowed-tools for this
+	// turn only; the context is built per run by the coordinator.
+	if matchToolAllowed(extraAllowedTools(ctx), opts.ToolName, opts.Action) {
 		return true, nil
 	}
 
