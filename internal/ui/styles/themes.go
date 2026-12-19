@@ -818,11 +818,15 @@ func normalizeThemeName(name string) string {
 // BuiltinThemeNames returns the names of all built-in themes, sorted. This
 // includes the themes compiled as functions and the embedded JSON themes.
 func BuiltinThemeNames() []string {
-	names := make([]string, 0, len(builtinThemes)+len(bundledThemes))
+	// Read the embedded themes through BundledThemeNames, which runs the
+	// sync.Once that fills the map. Touching bundledThemes directly first
+	// races with a concurrent first call.
+	bundled := BundledThemeNames()
+	names := make([]string, 0, len(builtinThemes)+len(bundled))
 	for name := range builtinThemes {
 		names = append(names, name)
 	}
-	for _, name := range BundledThemeNames() {
+	for _, name := range bundled {
 		if _, ok := builtinThemes[name]; !ok {
 			names = append(names, name)
 		}
