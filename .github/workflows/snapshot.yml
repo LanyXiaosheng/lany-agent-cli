@@ -6,8 +6,9 @@
 # 现状：本仓库跑不了，原因有两条：
 #   1. runs-on 是 blacksmith-8vcpu-ubuntu-2404，Blacksmith 付费自建 runner。
 #   2. 需要 GORELEASER_KEY（goreleaser-pro 许可证密钥）。
-# 处理：停用。本仓库的 release.yml 只用 setup-go 自带缓存，从不读这套
-#       goreleaser- 前缀的 key，所以停了不会让发版变慢——本来也没用上。
+# 处理：停用。本仓库的 release.yml 已改成 6 个平台各自独立编译的矩阵，
+#       不再用 goreleaser，也不读这套 goreleaser- 前缀的 key，所以停了
+#       不会让发版变慢——本来也没用上。
 name: snapshot
 
 on:

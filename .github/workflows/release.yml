@@ -1,12 +1,18 @@
 # 发布。
 #
-# 作用：推送 v*.*.* 形式的 tag 时，用 goreleaser 交叉编译 6 个平台
-#       （linux/darwin/windows × amd64/arm64），打包上传到 GitHub Release。
+# 作用：推送 v*.*.* 形式的 tag 时，编译 6 个平台（linux/darwin/windows ×
+#       amd64/arm64）的二进制，打成压缩包、生成 checksums.txt 和
+#       release notes，上传到 GitHub Release。
 # 触发：推送 tag，例如 git tag v1.0.7 && git push origin v1.0.7。
-# 配置：具体打包规则在同仓库根的 .goreleaser.yml。
 #
-# 注意：这里不跑测试也不跑 lint，只负责编译打包。所以能发版不等于
-# 测试通过——测试门禁在 build.yml，那个只在 PR 和 master 上跑。
+# 为什么拆成 6 个并行 job：6 个目标总共约 52 CPU 分钟的编译量。旧做法
+# 是在一个 4 核 runner 上用 goreleaser 编译，4 个并发一波、剩下 2 个
+# 等下一波，一次发版光编译就 13 分钟（加上 hooks 2 分钟，共 ~16 分钟）。
+# 标准 runner 只有 4 核，个人账号也用不了更大的 runner，所以把每个目标
+# 放到独立 runner 并行编译——总 CPU 时间不变，墙钟降到单个目标的编译
+# 时间（~3 分钟）。打包和发布由一个 publish job 完成，产物格式（压缩包
+# 命名、目录结构、checksums.txt、release notes 分组）由 scripts/ 下的脚本
+# 保证与之前的 goreleaser 产物一致，install.sh 和 internal/update 依赖这些名字。
 name: release
 
 on:
@@ -23,23 +29,96 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  goreleaser:
+  binaries:
+    permissions:
+      contents: read
+    strategy:
+      # 任一平台编译失败就整体失败，不发布残缺版本。
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+      GOEXPERIMENT: greenteagc
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build binary
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          bin="lany-agent-cli"
+          if [ "$GOOS" = "windows" ]; then bin="${bin}.exe"; fi
+          go build -trimpath \
+            -ldflags "-s -w -X github.com/charmbracelet/crush/internal/version.Version=v${version} -X github.com/charmbracelet/crush/internal/version.Commit=${GITHUB_SHA}" \
+            -o "out/${bin}" .
+      - name: Generate completions and man page
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: |
+          mkdir -p out/completions out/manpages
+          ./out/lany-agent-cli completion bash > out/completions/lany-agent-cli.bash
+          ./out/lany-agent-cli completion zsh > out/completions/lany-agent-cli.zsh
+          ./out/lany-agent-cli completion fish > out/completions/lany-agent-cli.fish
+          ./out/lany-agent-cli man | gzip -c > out/manpages/lany-agent-cli.1.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: binaries
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # goreleaser 要读完整 git 历史来生成 changelog。
+          # release-notes 要完整历史和 tag 才能找到上一个版本。
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          go-version-file: go.mod
-          cache: true
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean
+          path: artifacts
+      - name: Package archives
+        run: python3 scripts/package-release.py --artifacts artifacts --version "${GITHUB_REF_NAME#v}" --out dist
+      - name: Generate release notes
+        run: python3 scripts/release-notes.py --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --output dist/RELEASE_NOTES.md
+      - name: Publish release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          assets=(dist/*.tar.gz dist/*.zip dist/checksums.txt)
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # 重跑时补传资产并刷新说明，不新建重复的 release。
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${assets[@]}"
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file dist/RELEASE_NOTES.md \
+              $prerelease \
+              "${assets[@]}"
+          fi
