@@ -46,19 +46,28 @@ type SessionItem struct {
 	sessionsMode     sessionsMode
 	updateTitleInput textinput.Model
 	hideInfo         bool
+	// Pinned marks a session the user keeps at the top of the list.
+	Pinned bool
 	// Snippet is a content excerpt from a full-text session search.
 	Snippet string
 }
 
 var _ ListItem = &SessionItem{}
 
+// pinnedMark prefixes a pinned session's row.
+const pinnedMark = "★ "
+
 // displayTitle returns the row text, appending a content snippet when the
 // session matched a full-text search.
 func (s *SessionItem) displayTitle() string {
-	if s.Snippet == "" {
-		return s.Title
+	title := s.Title
+	if s.Pinned {
+		title = pinnedMark + title
 	}
-	return s.Title + "  ·  " + s.Snippet
+	if s.Snippet == "" {
+		return title
+	}
+	return title + "  ·  " + s.Snippet
 }
 
 // Filter returns the filterable value of the session.
@@ -137,11 +146,16 @@ func (s *SessionItem) Render(width int) string {
 }
 
 // sessionItems takes a slice of [session.Session]s and convert them to a slice
-// of [ListItem]s.
-func sessionItems(t *styles.Styles, mode sessionsMode, snippets map[string]string, sessions ...session.Session) []list.FilterableItem {
+// of [ListItem]s. Sessions whose IDs are in pins are marked pinned.
+func sessionItems(t *styles.Styles, mode sessionsMode, snippets map[string]string, pins []string, sessions ...session.Session) []list.FilterableItem {
+	pinned := make(map[string]struct{}, len(pins))
+	for _, id := range pins {
+		pinned[id] = struct{}{}
+	}
 	items := make([]list.FilterableItem, len(sessions))
 	for i, s := range sessions {
-		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode, Snippet: snippets[s.ID]}
+		_, isPinned := pinned[s.ID]
+		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode, Snippet: snippets[s.ID], Pinned: isPinned}
 		if mode == sessionsModeUpdating {
 			item.updateTitleInput = textinput.New()
 			item.updateTitleInput.SetVirtualCursor(false)

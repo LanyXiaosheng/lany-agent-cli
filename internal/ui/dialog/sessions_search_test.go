@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -24,6 +25,10 @@ func (w *sessionSearchDialogWorkspace) ListSessions(context.Context) ([]session.
 
 func (w *sessionSearchDialogWorkspace) SearchSessions(context.Context, string) ([]proto.SessionSearchHit, error) {
 	return nil, nil
+}
+
+func (w *sessionSearchDialogWorkspace) Config() *config.Config {
+	return &config.Config{Options: &config.Options{TUI: &config.TUIOptions{}}}
 }
 
 func (w *sessionSearchDialogWorkspace) AgentIsReady() bool { return false }
