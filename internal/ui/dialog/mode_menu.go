@@ -34,7 +34,7 @@ const (
 var modeOptions = [...]struct{ name, desc string }{
 	ModeNormal:   {"标准", "修改文件或执行命令前先向你确认。"},
 	ModePlan:     {"规划", "先与你一起拆解并确认方案，再动手写代码。"},
-	ModeYolo:     {"YOLO", "自动放行常规操作，但会拦截高危命令。"},
+	ModeYolo:     {"YOLO", "跳过全部确认，高危命令也直接执行。"},
 	ModeSysadmin: {"超管", "跳过全部确认且不做拦截，请谨慎使用。"},
 }
 

@@ -760,6 +760,8 @@ var builtinThemes = map[string]func() quickStyleOpts{
 	"lany-aurora":       lanyAuroraOpts,
 	"lany-ink":          lanyInkOpts,
 	"lany-daylight":     lanyDaylightOpts,
+	"lany-daltonized":   lanyDaltonizedOpts,
+	"lany-ansi":         lanyANSIOpts,
 	"charmtone-panther": charmtoneOpts,
 	"gruvbox-dark":      gruvboxDarkOpts,
 	"keanu":             keanuOpts,
@@ -769,13 +771,27 @@ var builtinThemes = map[string]func() quickStyleOpts{
 	"kitt":              kittOpts,
 }
 
-// builtinThemeOverrides maps theme names to functions that apply
-// theme-specific style tweaks on top of the styles produced by
-// [quickStyle]. Themes without overrides are absent from the map.
+// builtinThemeStructure maps theme names to the layout-only parts of their
+// look (heading prefixes, separators, gutters). These are applied even when a
+// user palette overrides the colors, so a custom theme keeps the hierarchy
+// instead of collapsing to raw "##" marks and one flat heading color. Each
+// function receives the merged palette so derived structure stays on-theme.
+var builtinThemeStructure = map[string]func(Styles, quickStyleOpts) Styles{
+	"lany-aurora":     lanyAuroraStructure,
+	"lany-ink":        lanyInkStructure,
+	"lany-daylight":   lanyDaylightStructure,
+	"lany-daltonized": lanyDaltonizedStructure,
+	"lany-ansi":       lanyANSIStructure,
+}
+
+// builtinThemeOverrides maps theme names to the color-only part of their
+// look. Structure lives in [builtinThemeStructure]; callers apply both, so
+// these functions must not re-apply structure.
 var builtinThemeOverrides = map[string]func(Styles) Styles{
-	"lany-aurora":       lanyAuroraOverrides,
-	"lany-ink":          lanyInkOverrides,
-	"lany-daylight":     lanyDaylightOverrides,
+	"lany-aurora":       lanyAuroraColors,
+	"lany-ink":          lanyInkColors,
+	"lany-daylight":     lanyDaylightColors,
+	"lany-daltonized":   lanyDaltonizedColors,
 	"charmtone-panther": charmtoneOverrides,
 	"gruvbox-dark":      gruvboxDarkOverrides,
 	"keanu":             keanuOverrides,
@@ -799,11 +815,21 @@ func normalizeThemeName(name string) string {
 	return key
 }
 
-// BuiltinThemeNames returns the names of all built-in themes, sorted.
+// BuiltinThemeNames returns the names of all built-in themes, sorted. This
+// includes the themes compiled as functions and the embedded JSON themes.
 func BuiltinThemeNames() []string {
-	names := make([]string, 0, len(builtinThemes))
+	// Read the embedded themes through BundledThemeNames, which runs the
+	// sync.Once that fills the map. Touching bundledThemes directly first
+	// races with a concurrent first call.
+	bundled := BundledThemeNames()
+	names := make([]string, 0, len(builtinThemes)+len(bundled))
 	for name := range builtinThemes {
 		names = append(names, name)
+	}
+	for _, name := range bundled {
+		if _, ok := builtinThemes[name]; !ok {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	return names
@@ -826,14 +852,25 @@ func LoadTheme(name string) (Styles, error) {
 		if err != nil {
 			return Styles{}, err
 		}
-		return LoadPaletteTheme(tf.Base, tf.Palette)
+		return LoadThemeSpec(tf.Base, tf.Palette, tf.Syntax)
 	}
 
 	optsFn, ok := builtinThemes[key]
 	if !ok {
+		// Fall back to the embedded JSON themes before giving up.
+		if s, err := loadBundledThemeStyles(key); err == nil {
+			return s, nil
+		}
 		return Styles{}, fmt.Errorf("unknown theme %q; available themes: %s", name, strings.Join(BuiltinThemeNames(), ", "))
 	}
-	s := quickStyle(optsFn())
+	opts := optsFn()
+	s := quickStyle(opts)
+	// Apply the layout-only structure first, exactly as LoadPaletteTheme
+	// does, so a built-in loaded by name matches one loaded by palette
+	// (heading prefixes, separators, gutters).
+	if structure, ok := builtinThemeStructure[key]; ok {
+		s = structure(s, opts)
+	}
 	if override, ok := builtinThemeOverrides[key]; ok {
 		s = override(s)
 	}
@@ -891,7 +928,7 @@ func ListAllThemes() []ThemeInfo {
 	// Determine which user themes shadow builtins.
 	overridden := make(map[string]bool)
 	for _, n := range userThemes {
-		if _, ok := builtinThemes[n]; ok {
+		if IsBuiltinTheme(n) {
 			overridden[n] = true
 		}
 	}
@@ -909,7 +946,7 @@ func ListAllThemes() []ThemeInfo {
 
 	// Add user themes that don't shadow a builtin.
 	for _, name := range userThemes {
-		if _, isBuiltin := builtinThemes[name]; isBuiltin {
+		if IsBuiltinTheme(name) {
 			continue
 		}
 		infos = append(infos, ThemeInfo{
@@ -949,6 +986,9 @@ func ExportResolvedPalette(name string) (*ThemeFile, error) {
 // IsBuiltinTheme reports whether the given name matches a built-in theme.
 // Deprecated names still count as built-in.
 func IsBuiltinTheme(name string) bool {
-	_, ok := builtinThemes[normalizeThemeName(name)]
-	return ok
+	key := normalizeThemeName(name)
+	if _, ok := builtinThemes[key]; ok {
+		return true
+	}
+	return bundledTheme(key) != nil
 }

@@ -338,6 +338,16 @@ type UI struct {
 	// config round-trip may not reflect the selection immediately.
 	userThemeSelected bool
 
+	// themeSig is the signature of the theme files at the last poll, so the
+	// watcher reloads the active theme only when a file actually changed.
+	themeSig string
+
+	// terminalMode is the terminal's last reported light or dark appearance.
+	// It is seeded from COLORFGBG at construction and refreshed by the
+	// background-color reply and the mode 2031 report, so a theme set to
+	// follow the terminal only swaps when the polarity actually changes.
+	terminalMode styles.ThemeMode
+
 	// hostTheme tracks the theme a host application pushes through the
 	// server (see hosttheme.go).
 	hostTheme hostThemeState
@@ -805,6 +815,10 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		ui.userThemeSelected = common.ThemeNameFromConfig(cfg) != ""
 	}
 
+	// Seed the terminal appearance from COLORFGBG so an auto-switching theme
+	// knows its starting polarity without waiting for a terminal reply.
+	ui.terminalMode = common.TerminalModeFromEnv(uv.Environ(os.Environ()))
+
 	// Seed the permission-mode cache once at construction; afterwards it is
 	// kept fresh by write-through toggles and off-thread refreshes so Update
 	// and View never probe the workspace synchronously.
@@ -935,6 +949,13 @@ func (m *UI) Init() tea.Cmd {
 	if cmd := m.requestMCPRefresh(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
+	// Watch the theme directories so editing a theme file applies without a
+	// restart, the way Claude Code does.
+	m.themeSig = themeFilesSignature()
+	cmds = append(cmds, themeWatchCmd())
+	// Ask the terminal for its background color so a theme set to follow the
+	// terminal can settle on the right polarity even without COLORFGBG.
+	cmds = append(cmds, terminalModeQueryCmd())
 	return tea.Batch(cmds...)
 }
 
@@ -2013,6 +2034,33 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case frameGCMsg:
 		m.handleFrameGC()
+	case themeWatchMsg:
+		if msg.sig != m.themeSig {
+			m.themeSig = msg.sig
+			if cmd := m.reloadActiveTheme(); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+		cmds = append(cmds, themeWatchCmd())
+	case terminalModeMsg:
+		if cmd := m.handleTerminalMode(msg.mode); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case tea.BackgroundColorMsg:
+		// The terminal answered the OSC 11 query. This is more accurate than
+		// COLORFGBG, so it wins even when the env var said otherwise.
+		if cmd := m.handleTerminalMode(common.TerminalModeFromDark(msg.IsDark())); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case uv.DarkColorSchemeEvent:
+		// The OS switched to dark and the terminal reports it (DEC mode 2031).
+		if cmd := m.handleTerminalMode(styles.ThemeModeDark); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case uv.LightColorSchemeEvent:
+		if cmd := m.handleTerminalMode(styles.ThemeModeLight); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case animTickMsg:
 		m.handleAnimTick(msg)
 	case scrollbarHideMsg:
@@ -3156,6 +3204,30 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionToggleCompactMode:
 		cmds = append(cmds, m.toggleCompactMode())
 		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionToggleFollowTerminalTheme:
+		cfg := m.com.Config()
+		if cfg == nil {
+			cmds = append(cmds, util.ReportError(errors.New("configuration not found")))
+			break
+		}
+		enabled := !cfg.Options.TUI.FollowsTerminalTheme()
+		cmds = append(cmds, func() tea.Msg {
+			if err := m.com.Workspace.SetConfigField(config.ScopeGlobal, "options.tui.follow_terminal_theme", enabled); err != nil {
+				return util.ReportError(err)()
+			}
+			if enabled {
+				return util.NewInfoMsg("主题将跟随终端明暗切换")
+			}
+			return util.NewInfoMsg("主题不再跟随终端明暗")
+		})
+		// Turning it on takes effect immediately against the last known
+		// terminal mode, rather than waiting for the next appearance change.
+		if enabled && m.terminalMode != styles.ThemeModeUnknown {
+			if cmd := m.swapThemeForMode(m.terminalMode); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionTogglePills:
 		if cmd := m.togglePillsExpanded(); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -3185,6 +3257,30 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			return transparencyToggledMsg{transparent: newValue}
 		})
 		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionSetFollowTerminalTheme:
+		ws := m.com.Workspace
+		enabled := msg.Enabled
+		cmds = append(cmds, func() tea.Msg {
+			if ws.Config() == nil {
+				return util.ReportError(errors.New("configuration not found"))()
+			}
+			if err := ws.SetConfigField(config.ScopeGlobal, "options.tui.follow_terminal_theme", enabled); err != nil {
+				return util.ReportError(err)()
+			}
+			if enabled {
+				return util.NewInfoMsg("主题将跟随终端明暗切换")
+			}
+			return util.NewInfoMsg("主题不再跟随终端明暗")
+		})
+		// Apply against the last known terminal mode right away, so the
+		// dialog previews the polarity the terminal is actually in.
+		if enabled && m.terminalMode != styles.ThemeModeUnknown {
+			if cmd := m.swapThemeForMode(m.terminalMode); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+		m.preThemeStyles = nil
+		m.dialog.CloseDialog(dialog.ThemeID)
 	case dialog.ActionSwitchTheme:
 		themeName := msg.Theme
 		newStyles, err := styles.LoadTheme(themeName)
@@ -3200,10 +3296,23 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			cmds = append(cmds, util.ReportError(err))
 			break
 		}
+		// Picking a fixed theme is an explicit "this exact theme" choice, so
+		// it turns auto switching off. The "Follow terminal" row is how the
+		// user turns it back on.
+		wasFollowing := m.followsTerminalTheme()
+		if wasFollowing {
+			if err := m.com.Workspace.SetConfigField(config.ScopeGlobal, "options.tui.follow_terminal_theme", false); err != nil {
+				cmds = append(cmds, util.ReportWarn("主题已切换，但关闭自动跟随失败："+err.Error()))
+			}
+		}
 		m.applyTheme(newStyles)
 		m.preThemeStyles = nil
 		m.userAppliedTheme()
-		cmds = append(cmds, util.ReportInfo("已切换主题："+themeName))
+		msgText := "已切换主题：" + themeName
+		if wasFollowing {
+			msgText += "（已关闭自动跟随终端明暗）"
+		}
+		cmds = append(cmds, util.ReportInfo(msgText))
 		m.userThemeSelected = true
 		m.dialog.CloseDialog(dialog.ThemeID)
 	case dialog.ActionPreviewTheme:
@@ -3404,7 +3513,10 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionQuit:
 		m.quitting = true
-		cmds = append(cmds, tea.Quit)
+		// Undo the appearance-report mode before the program tears down, so
+		// the terminal does not keep pushing light/dark reports to whatever
+		// runs after Lany.
+		cmds = append(cmds, terminalModeResetCmd(), tea.Quit)
 	case dialog.ActionEnableDockerMCP:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.enableDockerMCP)
@@ -6110,7 +6222,7 @@ func (m *UI) switchPlanToYolo() tea.Cmd {
 // Mode banner copy shown in the status bar after switching modes.
 const (
 	planModeBannerMsg     = "Plan with LANY before generating any code."
-	yoloModeBannerMsg     = "System level commands stay blocked. The rest run unprompted."
+	yoloModeBannerMsg     = "All commands run unprompted, dangerous ones included. Use wisely."
 	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
 	codeModeBannerMsg     = "Back to coding. Tools that need permission ask first."
 )
@@ -6795,6 +6907,15 @@ func (m *UI) applyThemeForProvider(providerID string) {
 	m.themeKey = key
 	if m.hostTheme.active {
 		return
+	}
+	// Every provider theme is dark, and Hypercrush currently resolves to
+	// LanyAurora, so when auto switching is on and the terminal is light the
+	// light counterpart of the default is the right default to show.
+	if m.followsTerminalTheme() && m.terminalMode == styles.ThemeModeLight {
+		if s, err := styles.LoadTheme(styles.PairedTheme(styles.DefaultThemeName, m.terminalMode)); err == nil {
+			m.applyTheme(s)
+			return
+		}
 	}
 	m.applyTheme(styles.ThemeForKey(key))
 }

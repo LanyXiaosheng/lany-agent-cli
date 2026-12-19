@@ -57,10 +57,23 @@ func (c *Common) Config() *config.Config {
 
 // DefaultCommon returns the default common UI configurations using the
 // theme from config (or the default Charmtone theme if unset).
+//
+// When the config asks the theme to follow the terminal, the configured
+// theme is resolved against the terminal's appearance as reported by
+// COLORFGBG, so the first frame is already in the right polarity. A
+// terminal that does not set the variable is handled later, once the
+// background-color reply arrives.
 func DefaultCommon(ws workspace.Workspace) *Common {
 	var s styles.Styles
 	if ws != nil {
-		s = ThemeStylesFromConfig(ws.Config())
+		cfg := ws.Config()
+		name := ThemeNameFromConfig(cfg)
+		follow := cfg != nil && cfg.Options != nil && cfg.Options.TUI.FollowsTerminalTheme()
+		if follow {
+			mode := TerminalModeFromEnv(uv.Environ(os.Environ()))
+			name = ThemeNameForMode(name, follow, mode)
+		}
+		s = LoadThemeStyles(name)
 	} else {
 		s = LoadThemeStyles("")
 	}

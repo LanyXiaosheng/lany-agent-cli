@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
@@ -50,7 +51,13 @@ func TestRunningToolWithoutSpinnerBumpsOnlyOnTimerChange(t *testing.T) {
 	// Before anything is rendered, a frame still bumps.
 	require.Equal(t, 1, countBumps(t, item, 1))
 
-	require.Contains(t, ansi.Strip(item.Render(100)), "3s")
+	// Assert against the item's own timer key rather than a literal "3s".
+	// The item started three seconds ago, so a loaded CI runner can cross
+	// into "4s" between construction and this line. Reading the same value
+	// the render reads keeps the assertion about the timer, not about how
+	// fast the machine is.
+	rendered := ansi.Strip(item.Render(100))
+	require.Contains(t, rendered, common.FormatDuration(item.elapsed()))
 	require.False(t, item.animDrawn, "a running call with complete input draws no spinner")
 
 	// The tool's clock and the turn clock can each tick over at most

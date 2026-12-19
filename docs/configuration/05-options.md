@@ -179,6 +179,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option ui nerd-fonts`               | `options.tui.nerd_fonts`                    |
 | `option ui key-glyphs`               | `options.tui.key_glyphs`                    |
 | `option ui images`                   | `options.tui.images`                        |
+| `option ui follow-terminal-theme`    | `options.tui.follow_terminal_theme`         |
 | `option ui scrollbar`                | `options.tui.scrollbar`                     |
 | `option ui exit-banner`              | `options.tui.exit_banner`                   |
 | `option ui timestamps`               | `options.tui.timestamps`                    |
@@ -222,10 +223,12 @@ being read.
 Select the mode Crush starts in.
 
 - `normal` (default): ask before running anything that needs permission.
-- `yolo`: skip permission prompts; dangerous commands stay blocked. Same as
+- `yolo`: skip permission prompts and allow dangerous commands too. Same as
   `-y`.
 - `sysadmin`: skip permission prompts and allow dangerous commands too.
-  Same as `-yy` or `--sysadmin`.
+  Same as `-yy` or `--sysadmin`. Identical to `yolo` in access; it is kept
+  as a separate name so a session started with `-yy` still reports
+  `sysadmin`.
 - `plan`: start with the planning agent. New sessions start in plan mode
   too.
 

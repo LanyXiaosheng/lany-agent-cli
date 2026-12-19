@@ -387,7 +387,7 @@ type CompactionOptions struct {
 type TUIOptions struct {
 	CompactMode bool            `json:"compact_mode,omitempty" jsonschema:"description=Enable compact mode for the TUI interface,default=false"`
 	DiffMode    string          `json:"diff_mode,omitempty" jsonschema:"description=Diff mode for the TUI interface,enum=unified,enum=split"`
-	ActiveTheme string          `json:"active_theme,omitempty" jsonschema:"description=Name of the currently active theme,default=lany-aurora,example=lany-aurora,example=lany-ink,example=lany-daylight,example=charmtone-panther,example=gruvbox-dark,example=rose-pine"`
+	ActiveTheme string          `json:"active_theme,omitempty" jsonschema:"description=Name of the currently active theme,default=lany-aurora,example=lany-aurora,example=lany-ink,example=lany-daylight,example=lany-daltonized,example=lany-ansi,example=catppuccin-mocha,example=tokyo-night,example=dracula,example=gruvbox-dark,example=rose-pine"`
 	Completions Completions     `json:"completions,omitzero" jsonschema:"description=Completions UI options"`
 	Transparent *bool           `json:"transparent,omitempty" jsonschema:"description=Enable transparent background for the TUI interface,default=false"`
 	Scrollbar   string          `json:"scrollbar,omitempty" jsonschema:"description=Chat scrollbar visibility,enum=default,enum=always,enum=never,default=default"`
@@ -398,6 +398,12 @@ type TUIOptions struct {
 	ExitBanner  ExitBanner      `json:"exit_banner,omitempty" jsonschema:"description=Exit banner style after quitting Crush,enum=default,enum=compact,enum=none,default=default"`
 	Timestamps  TimestampFormat `json:"timestamps,omitempty" jsonschema:"description=Completion timestamp format. Off hides the timestamp.,enum=12h,enum=24h,enum=off,default=24h"`
 	Images      *bool           `json:"images,omitempty" jsonschema:"description=Show pictures the agent views in the TUI. Terminals without graphics support get colored half blocks,default=true"`
+	// FollowTerminalTheme swaps the active theme for its light or dark
+	// counterpart when the terminal reports an appearance change, and picks
+	// the matching counterpart at startup. It only applies when the active
+	// theme has a known pair (see styles.DarkLightPairs); a theme without a
+	// pair is left alone.
+	FollowTerminalTheme *bool `json:"follow_terminal_theme,omitempty" jsonschema:"description=Switch between a theme and its light or dark counterpart when the terminal appearance changes,default=false"`
 }
 
 // IsTransparent reports whether the TUI draws a transparent background. The
@@ -411,6 +417,14 @@ func (t *TUIOptions) IsTransparent() bool {
 // the unset pointer both mean enabled.
 func (t *TUIOptions) ImagesEnabled() bool {
 	return t == nil || t.Images == nil || *t.Images
+}
+
+// FollowsTerminalTheme reports whether the TUI should swap the active theme
+// for its light or dark counterpart when the terminal appearance changes.
+// The nil receiver and the unset pointer both mean off, so auto switching
+// is opt-in.
+func (t *TUIOptions) FollowsTerminalTheme() bool {
+	return t != nil && t.FollowTerminalTheme != nil && *t.FollowTerminalTheme
 }
 
 // DefaultScrollSpeed is the wheel-to-lines multiplier used when the user has
@@ -588,7 +602,7 @@ type Options struct {
 	CacheWarming         bool                 `json:"cache_warming,omitempty" jsonschema:"description=Keep the provider prompt cache warm while a tool runs for a long time by sending small background requests,default=false"`
 	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds a tool must run before each cache warming request. Keep it below the provider's cache lifetime.,default=240,example=240,example=3000"`
 	SavePlans            *bool                `json:"save_plans,omitempty" jsonschema:"description=Save each finished plan from the plan agent as a Markdown file in .crush/plans,default=true"`
-	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands)\\, plan starts the planning agent. The -y and -yy flags\\, --sysadmin\\, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.,enum=normal,enum=yolo,enum=sysadmin,enum=plan,default=normal"`
+	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Mode Crush starts in. yolo and sysadmin both skip permission prompts and allow dangerous commands\\, plan starts the planning agent. The -y and -yy flags\\, --sysadmin\\, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.,enum=normal,enum=yolo,enum=sysadmin,enum=plan,default=normal"`
 }
 
 // DefaultMode is the mode Crush starts in.

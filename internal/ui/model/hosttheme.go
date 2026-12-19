@@ -86,10 +86,15 @@ func (m *UI) buildHostThemeStyles(seq uint64, theme *proto.HostTheme) tea.Cmd {
 func (m *UI) buildOwnThemeStyles(seq uint64) tea.Cmd {
 	name := common.ThemeNameFromConfig(m.com.Config())
 	key := m.themeKey
+	mode := m.terminalMode
+	follow := m.followsTerminalTheme()
 	return func() tea.Msg {
 		s := styles.ThemeForKey(key)
 		if name != "" {
-			s = styles.ThemeFromConfig(name)
+			// Reverting from a host theme must land on the same polarity the
+			// auto-switch would pick, or the terminal appearance change would
+			// undo itself the moment the host clears its theme.
+			s = styles.ThemeFromConfig(common.ThemeNameForMode(name, follow, mode))
 		}
 		return hostThemeStylesMsg{seq: seq, styles: s}
 	}

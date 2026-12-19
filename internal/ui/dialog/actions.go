@@ -74,8 +74,12 @@ type (
 	}
 	ActionToggleTransparentBackground struct{}
 	ActionToggleMouseSupport          struct{}
+	ActionToggleFollowTerminalTheme   struct{}
 	ActionSwitchTheme                 struct {
 		Theme string
+	}
+	ActionSetFollowTerminalTheme struct {
+		Enabled bool
 	}
 	ActionPreviewTheme struct {
 		Theme string

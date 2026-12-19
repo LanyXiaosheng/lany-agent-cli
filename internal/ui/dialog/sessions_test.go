@@ -12,12 +12,28 @@ import (
 
 var ctrlR = tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
 
+// stableNow returns a Unix timestamp that humanize.Time reports as "now"
+// with at least half a second of slack on both sides. Raw
+// time.Now().Unix() lands just before the next whole second, so a slow
+// render can cross the boundary and roll over to "1 second ago"
+// between two calls.
+func stableNow() int64 {
+	now := time.Now()
+	sec := now.Unix()
+	if now.Nanosecond() >= int(500*time.Millisecond) {
+		sec++
+	}
+	return sec
+}
+
 // TestSessionItemCachesRender verifies a session row keeps its rendered
 // line so repeated renders at the same width are reused.
 func TestSessionItemCachesRender(t *testing.T) {
 	t.Parallel()
 	com := newPickerTestCommon()
-	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: time.Now().Unix()}, t: com.Styles}
+	// Three minutes ago keeps the info column stable across the two
+	// renders; this test is about the cache, not about the clock.
+	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: time.Now().Add(-3 * time.Minute).Unix()}, t: com.Styles}
 	first := item.Render(40)
 	require.True(t, item.cache.ok)
 	require.Equal(t, first, item.Render(40))
@@ -32,7 +48,7 @@ func TestSessionItemCachesRender(t *testing.T) {
 func TestSessionItemRefreshesRelativeTime(t *testing.T) {
 	t.Parallel()
 	com := newPickerTestCommon()
-	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: time.Now().Unix()}, t: com.Styles}
+	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: stableNow()}, t: com.Styles}
 	require.Contains(t, item.Render(60), "now")
 
 	// The same session, a few minutes later.

@@ -67,9 +67,9 @@ arguments so it stays one entry.
 
 Crush also keeps a built-in list of dangerous commands, such as `curl`, `ssh`,
 `sudo`, and package managers. A dangerous command always asks in normal mode,
-with a warning, and is refused outright in `yolo` mode. `permissions block`
-adds commands to that list, and `permissions unblock` removes them, built-in
-ones included.
+with a warning. In `yolo` and `sysadmin` mode nothing asks and nothing is
+blocked. `permissions block` adds commands to that list, and
+`permissions unblock` removes them, built-in ones included.
 
 <code-group>
 
@@ -96,5 +96,7 @@ Adding the same value twice has no effect.
 ### You only live once
 
 You can also skip all permission prompts completely by running Crush with the
-`--yolo` flag. Be very, very careful with this feature.
+`--yolo` flag. It allows dangerous commands too, exactly like `-yy` and
+`--sysadmin`, and prints a warning at startup saying so. Be very, very
+careful with this feature.
 

@@ -17,10 +17,11 @@ type WorkspacePermissionMode string
 const (
 	// WorkspacePermissionModeNormal prompts for all non-safe commands.
 	WorkspacePermissionModeNormal WorkspacePermissionMode = "normal"
-	// WorkspacePermissionModeYolo never prompts: it approves ordinary
-	// requests and blocks dangerous commands without asking.
+	// WorkspacePermissionModeYolo never prompts and blocks nothing: every
+	// command runs, dangerous ones included.
 	WorkspacePermissionModeYolo WorkspacePermissionMode = "yolo"
-	// WorkspacePermissionModeSysadmin never prompts and blocks nothing.
+	// WorkspacePermissionModeSysadmin never prompts and blocks nothing. It
+	// is the same access as yolo and differs only in the name reported.
 	WorkspacePermissionModeSysadmin WorkspacePermissionMode = "sysadmin"
 )
 

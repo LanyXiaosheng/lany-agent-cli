@@ -35,7 +35,6 @@ import (
 	"github.com/charmbracelet/crush/internal/event"
 	"github.com/charmbracelet/crush/internal/lock"
 	crushlog "github.com/charmbracelet/crush/internal/log"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/server"
@@ -75,8 +74,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolP("debug", "d", false, "启用调试日志")
 	rootCmd.PersistentFlags().StringVarP(&clientHost, "host", "H", server.DefaultHost(), "连接到指定的 lany 服务地址（高级用法）")
 	rootCmd.Flags().BoolP("help", "h", false, "查看帮助信息")
-	rootCmd.PersistentFlags().CountP("yolo", "y", "跳过权限确认：-y 自动执行但拦截危险命令，-yy 或 --sysadmin 完全放行")
-	rootCmd.PersistentFlags().Bool("sysadmin", false, "跳过全部权限确认并允许危险命令（等同于 -yy）")
+	rootCmd.PersistentFlags().CountP("yolo", "y", "跳过全部权限确认并允许危险命令（重复两次或 --sysadmin 效果相同）")
+	rootCmd.PersistentFlags().Bool("sysadmin", false, "跳过全部权限确认并允许危险命令（等同于 -yy，保留为别名）")
 	rootCmd.PersistentFlags().Bool("normal", false, "恢复标准权限确认模式（覆盖默认 yolo/sysadmin 配置）")
 	rootCmd.MarkFlagsMutuallyExclusive("yolo", "sysadmin", "normal")
 	rootCmd.PersistentFlags().Bool("clean", false, "纯净模式启动，不读取任何配置、插件、Skills、上下文或历史会话")
@@ -466,10 +465,11 @@ func setupWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
 	return ws, cleanup, nil
 }
 
-// sysadminModeWarning is printed to stderr whenever -yy puts a session in
-// sysadmin mode. Both the local and client paths print it, so it lives here
-// rather than being spelled out twice.
-const sysadminModeWarning = "Warning: sysadmin mode is active. Every command is auto-approved, and the block list that catches dangerous commands at run time is switched off."
+// sysadminModeWarning is printed to stderr whenever -y, -yy, or --sysadmin
+// puts a session in a mode that runs everything. Both the local and client
+// paths print it, so it lives here rather than being spelled out twice.
+// yolo and sysadmin now grant the same access, so one message covers both.
+const sysadminModeWarning = "Warning: bypass mode is active (-y, -yy, or --sysadmin). Every command is auto-approved, and the block list that catches dangerous commands at run time is switched off."
 
 // requestedPermissionMode returns the permission mode the command line asks
 // for, or "" when it leaves the choice to options.default_mode. `crush run`
@@ -520,7 +520,7 @@ func setupLocalWorkspace(cmd *cobra.Command, store *config.ConfigStore) (workspa
 			o.PermissionMode = proto.ProtoModeToPermission(mode)
 		}
 	})
-	if store.Overrides().PermissionMode == permission.PermissionModeSysadmin {
+	if store.Overrides().PermissionMode.SkipsPrompts() {
 		fmt.Fprintln(os.Stderr, sysadminModeWarning)
 	}
 
@@ -738,7 +738,7 @@ func warnPermissionMode(w io.Writer, requested, actual proto.WorkspacePermission
 	if requested != "" && actual != requested {
 		fmt.Fprintf(w, "Warning: this project is already open on the server in %s mode, and it stays in that mode.\n", actual)
 	}
-	if actual == proto.WorkspacePermissionModeSysadmin {
+	if actual == proto.WorkspacePermissionModeSysadmin || actual == proto.WorkspacePermissionModeYolo {
 		fmt.Fprintln(w, sysadminModeWarning)
 	}
 }
