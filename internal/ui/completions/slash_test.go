@@ -709,11 +709,14 @@ func TestSlashFilterUsesPrefixAnchoredFuzzyMatching(t *testing.T) {
 	require.Equal(t, []int{1, 2, 5, 6}, effort.match.MatchedIndexes,
 		"matched byte indexes point at the displayed /effort name")
 
-	// Matching a substring that does not start at name[0] is rejected.
+	// A substring that is not a prefix still needs the edit-distance typo
+	// fallback: "ort" is three edits from every name, so it matches nothing;
+	// "lear" is one edit from "clear" and is offered as a typo suggestion.
 	c.Filter("ort")
 	require.Empty(t, c.filtered)
 	c.Filter("lear")
-	require.Empty(t, c.filtered)
+	require.Len(t, c.filtered, 2)
+	require.Equal(t, "clear", c.filtered[1].(*CompletionItem).Value().(SlashCommandCompletionValue).Name)
 
 	// Aliases also require a match from their first character.
 	c.Filter("reas")
@@ -736,4 +739,45 @@ func TestSlashFilterUsesPrefixAnchoredFuzzyMatching(t *testing.T) {
 	require.Len(t, c.filtered, 2)
 	c.Filter("ow")
 	require.Empty(t, c.filtered)
+}
+
+func TestSlashCompletionsTypoFallback(t *testing.T) {
+	t.Parallel()
+
+	c := newSlashTestCompletions()
+	c.SetSlashCompletions([]SlashCommandCompletionValue{
+		{Name: "model", Description: "Choose model"},
+		{Name: "export", Description: "Export session"},
+		{Name: "history", Description: "Show history"},
+		{Name: "effort", Description: "Reasoning effort"},
+	}, nil)
+
+	cases := map[string]string{
+		"modle":   "/model",
+		"expro":   "/export",
+		"histroy": "/history",
+	}
+	for query, want := range cases {
+		c.Filter(query)
+		require.NotEmpty(t, c.filtered, "query %q should fall back to a suggestion", query)
+		var names []string
+		for _, it := range c.filtered {
+			if ci, ok := it.(*CompletionItem); ok {
+				names = append(names, ci.slash.name)
+			}
+		}
+		require.Contains(t, names, want, "query %q", query)
+	}
+
+	c.Filter("qqqqqq")
+	require.Empty(t, c.filtered, "gibberish must not match anything")
+}
+
+func TestDamerauLevenshtein(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, 1, damerauLevenshtein("model", "modle"))
+	require.Equal(t, 1, damerauLevenshtein("history", "histroy"))
+	require.Equal(t, 2, damerauLevenshtein("export", "expro"))
+	require.Equal(t, 0, damerauLevenshtein("same", "same"))
+	require.Equal(t, 4, damerauLevenshtein("", "abcd"))
 }

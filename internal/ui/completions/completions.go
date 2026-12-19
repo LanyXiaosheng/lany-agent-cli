@@ -694,6 +694,55 @@ func (c *Completions) applySlashFilter(query string) {
 		}
 	}
 
+	// Typo fallback: an anchored prefix match finds nothing when the query
+	// has a small typo (modle, expro, histroy). Fall back to a small edit
+	// distance against command and skill names and aliases, ranked below
+	// any normal match.
+	if len(candidates) == 0 && !c.slashArgs && len(qRunes) >= 3 {
+		for order, it := range c.allItems {
+			ci, ok := it.(*CompletionItem)
+			if !ok || ci.slash == nil {
+				continue
+			}
+			best := 0
+			check := func(s string) {
+				if s == "" {
+					return
+				}
+				dist := damerauLevenshtein(strings.ToLower(s), strings.ToLower(q))
+				if dist <= 0 || dist > maxSlashTypoDistance {
+					return
+				}
+				// Three-letter queries within two substitutions of an
+				// unrelated short name are noise ("son" vs "foo").
+				if len(qRunes) < 4 && dist > 1 {
+					return
+				}
+				if best == 0 || dist < best {
+					best = dist
+				}
+			}
+			check(strings.TrimPrefix(ci.slash.name, "/"))
+			for _, alias := range ci.slash.aliases {
+				check(alias)
+			}
+			if best == 0 {
+				continue
+			}
+			candidates = append(candidates, slashCandidate{
+				item: ci,
+				match: fuzzy.Match{
+					Str:   ci.text,
+					Index: order,
+					Score: -best,
+				},
+				tier:  10,
+				span:  best,
+				order: order,
+			})
+		}
+	}
+
 	slices.SortStableFunc(candidates, func(a, b slashCandidate) int {
 		if n := cmp.Compare(a.tier, b.tier); n != 0 {
 			return n
@@ -711,6 +760,50 @@ func (c *Completions) applySlashFilter(query string) {
 	}
 	c.buildFiltered(filtered)
 	c.updateSlashState()
+}
+
+// maxSlashTypoDistance is the largest edit distance a slash query may be
+// from a name for the typo fallback to suggest it.
+const maxSlashTypoDistance = 2
+
+// damerauLevenshtein returns the optimal string alignment distance between
+// a and b (insertions, deletions, substitutions and adjacent
+// transpositions each cost one). Inputs are compared in runes.
+func damerauLevenshtein(a, b string) int {
+	ar, br := []rune(a), []rune(b)
+	la, lb := len(ar), len(br)
+	if la == 0 {
+		return lb
+	}
+	if lb == 0 {
+		return la
+	}
+	prev2 := make([]int, lb+1)
+	prev := make([]int, lb+1)
+	cur := make([]int, lb+1)
+	for j := 0; j <= lb; j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= la; i++ {
+		cur[0] = i
+		for j := 1; j <= lb; j++ {
+			cost := 1
+			if ar[i-1] == br[j-1] {
+				cost = 0
+			}
+			v := min(
+				prev[j]+1,      // deletion
+				cur[j-1]+1,     // insertion
+				prev[j-1]+cost, // substitution
+			)
+			if i > 1 && j > 1 && ar[i-1] == br[j-2] && ar[i-2] == br[j-1] {
+				v = min(v, prev2[j-2]+1) // adjacent transposition
+			}
+			cur[j] = v
+		}
+		prev2, prev, cur = prev, cur, prev2
+	}
+	return prev[lb]
 }
 
 // prefixFuzzyMatch matches query as a case-insensitive anchored fuzzy

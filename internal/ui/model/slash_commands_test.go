@@ -788,3 +788,47 @@ func TestSlashArgumentSuggestionsToggleOnlyModel(t *testing.T) {
 	require.Contains(t, rendered, "2 个可选值")
 	require.Contains(t, rendered, "● 当前")
 }
+
+func TestSlashArgumentSuggestionsKeywordCommands(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newSlashPopupTestUI(t)
+	threshold := 80
+	ws.cfg.Options = &config.Options{AutoSummarizeThreshold: &threshold}
+
+	cmdName, values, ok := u.slashArgumentSuggestions("autocompact")
+	require.True(t, ok)
+	require.Equal(t, "autocompact", cmdName)
+	byValue := map[string]completions.SlashArgumentCompletionValue{}
+	for _, v := range values {
+		byValue[v.Value] = v
+	}
+	require.Equal(t, true, byValue["on"].Current)
+	require.Equal(t, false, byValue["off"].Current)
+	require.Equal(t, true, byValue["80%"].Current)
+	require.Equal(t, false, byValue["default"].Current)
+	require.Contains(t, byValue, "default")
+	require.Contains(t, byValue, "off")
+
+	cmdName, values, ok = u.slashArgumentSuggestions("export")
+	require.True(t, ok)
+	require.Equal(t, "export", cmdName)
+	require.Len(t, values, 2)
+	require.Equal(t, "md", values[0].Value)
+	require.Equal(t, "json", values[1].Value)
+
+	cmdName, values, ok = u.slashArgumentSuggestions("compact")
+	require.True(t, ok)
+	require.Equal(t, "compact", cmdName)
+	require.Len(t, values, 1)
+	require.Equal(t, "preview", values[0].Value)
+
+	cmdName, values, ok = u.slashArgumentSuggestions("retry")
+	require.True(t, ok)
+	require.Equal(t, "retry", cmdName)
+	require.Len(t, values, 1)
+	require.Equal(t, "edit", values[0].Value)
+
+	_, _, ok = u.slashArgumentSuggestions("clear")
+	require.False(t, ok, "commands without argument values keep the normal card")
+}

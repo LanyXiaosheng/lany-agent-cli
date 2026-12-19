@@ -2,6 +2,8 @@ package model
 
 import (
 	"cmp"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -107,11 +109,17 @@ func (m *UI) withSlashRecent(name string, cmd tea.Cmd) tea.Cmd {
 }
 
 // slashArgumentSuggestions returns enumerated arguments for a built-in
-// command. Currently /effort exposes the current model's effort levels, or
-// on/off for toggle-only thinking models.
+// command. /effort exposes the current model's effort levels (or on/off for
+// toggle-only thinking models); /autocompact, /export, /compact and /retry
+// offer their documented keyword arguments.
 func (m *UI) slashArgumentSuggestions(name string) (string, []completions.SlashArgumentCompletionValue, bool) {
 	cmd, ok := findSlashCommand(name)
-	if !ok || cmd.Name != "effort" {
+	if !ok {
+		return "", nil, false
+	}
+	switch cmd.Name {
+	case "effort", "autocompact", "export", "compact", "retry":
+	default:
 		return "", nil, false
 	}
 	taken := make(map[string]struct{})
@@ -130,6 +138,23 @@ func (m *UI) slashArgumentSuggestions(name string) (string, []completions.SlashA
 	}
 	if cmd.collides(taken) {
 		return "", nil, false
+	}
+	switch cmd.Name {
+	case "autocompact":
+		return cmd.Name, m.autoCompactArgumentValues(cmd.Name), true
+	case "export":
+		return cmd.Name, []completions.SlashArgumentCompletionValue{
+			{Command: cmd.Name, Value: "md", Description: "导出为 Markdown（默认）", Current: true},
+			{Command: cmd.Name, Value: "json", Description: "导出为 JSON"},
+		}, true
+	case "compact":
+		return cmd.Name, []completions.SlashArgumentCompletionValue{
+			{Command: cmd.Name, Value: "preview", Description: "预览压缩摘要，不实际压缩"},
+		}, true
+	case "retry":
+		return cmd.Name, []completions.SlashArgumentCompletionValue{
+			{Command: cmd.Name, Value: "edit", Description: "先编辑上一条消息再重试"},
+		}, true
 	}
 	agentModel, ok := m.currentModel()
 	if !ok || !agentModel.CatwalkCfg.CanReason() {
@@ -153,6 +178,32 @@ func (m *UI) slashArgumentSuggestions(name string) (string, []completions.SlashA
 		{Command: cmd.Name, Value: "on", Description: "开启深度思考", Current: on},
 		{Command: cmd.Name, Value: "off", Description: "关闭深度思考", Current: !on},
 	}, true
+}
+
+// autoCompactArgumentValues lists the keyword values /autocompact accepts,
+// marking the policy that is currently in effect.
+func (m *UI) autoCompactArgumentValues(cmdName string) []completions.SlashArgumentCompletionValue {
+	disabled, threshold := autoSummarizeOptions(m.com.Config())
+	values := []completions.SlashArgumentCompletionValue{
+		{Command: cmdName, Value: "on", Description: "开启自动压缩", Current: !disabled && threshold > 0},
+		{Command: cmdName, Value: "off", Description: "关闭自动压缩", Current: disabled},
+		{Command: cmdName, Value: "default", Description: "恢复默认触发阈值", Current: !disabled && threshold == 0},
+	}
+	thresholds := []int{50, 70, 80, 90}
+	if threshold > 0 && !slices.Contains(thresholds, threshold) {
+		thresholds = append(thresholds, threshold)
+	}
+	slices.Sort(thresholds)
+	for _, pct := range thresholds {
+		value := strconv.Itoa(pct) + "%"
+		values = append(values, completions.SlashArgumentCompletionValue{
+			Command:     cmdName,
+			Value:       value,
+			Description: "上下文使用达到 " + value + " 时触发压缩",
+			Current:     !disabled && threshold == pct,
+		})
+	}
+	return values
 }
 
 // tryStartSlashArguments switches an open command popup into argument mode
