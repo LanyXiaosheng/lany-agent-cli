@@ -71,9 +71,10 @@ func TestTextareaMouseSelection(t *testing.T) {
 	u.textarea.CursorStart()
 
 	// The textarea renders one row below the editor top (the attachments
-	// row is always reserved, even when empty). The default prompt
-	// ("┃ ") is 2 cells wide.
-	startX := u.layout.editor.Min.X + 2
+	// row is always reserved, even when empty) and two columns in (the
+	// frame's border and padding). The default prompt ("┃ ") is 2 cells
+	// wide.
+	startX := u.layout.editor.Min.X + 2 + 2
 	y := u.layout.editor.Min.Y + 1
 
 	_, _ = u.Update(tea.MouseClickMsg(tea.Mouse{X: startX, Y: y, Button: uv.MouseLeft}))

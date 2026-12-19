@@ -5436,13 +5436,19 @@ func (m *UI) updateTextarea(msg tea.Msg) tea.Cmd {
 	return m.updateTextareaWithPrevHeight(msg, m.textarea.Height())
 }
 
-// textareaArea is where the textarea is drawn inside layout.editor, below
-// the attachments row. renderEditorView always reserves that first row (an
-// empty line when there are none), so the textarea starts one row lower.
+// textareaArea is where the textarea is drawn inside layout.editor. Its first
+// line sits one row below the editor's origin: renderEditorView reserves that
+// row for the attachments strip (an empty line when there are none) or the
+// frame's top border. The textarea itself is drawn inside the frame with a
+// one-cell border and one cell of padding, so its origin is two columns in.
+// Mouse coordinates forwarded to the textarea are relative to that origin.
 func (m *UI) textareaArea() image.Rectangle {
-	const attachmentsRow = 1
-	origin := image.Pt(m.layout.editor.Min.X, m.layout.editor.Min.Y+attachmentsRow)
-	return image.Rectangle{Min: origin, Max: origin.Add(image.Pt(m.layout.editor.Dx(), m.textarea.Height()))}
+	const (
+		attachmentsRow = 1
+		frameSide      = 2
+	)
+	origin := image.Pt(m.layout.editor.Min.X+frameSide, m.layout.editor.Min.Y+attachmentsRow)
+	return image.Rectangle{Min: origin, Max: origin.Add(image.Pt(m.layout.editor.Dx()-2*frameSide, m.textarea.Height()))}
 }
 
 // forwardMouseToTextarea forwards a mouse event to the textarea with
