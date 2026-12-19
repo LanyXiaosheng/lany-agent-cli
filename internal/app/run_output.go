@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/runjson"
 )
 
 // messageLister lists the stored messages of a session.
@@ -28,6 +29,12 @@ type answerPrinter struct {
 	replies map[string]replyState
 	// printed is set once any text has been written.
 	printed bool
+	// emit, when set, receives the run's structured events instead of a
+	// plain text stream. Nothing is written to out in that mode.
+	emit *runjson.Emitter
+	// seenTools holds the tool call and result IDs already emitted, so a
+	// growing message never repeats them.
+	seenTools map[string]struct{}
 }
 
 // replyState is what has been seen of one reply.
@@ -44,7 +51,7 @@ type replyState struct {
 // are not repeated. A new session has no stored replies, so the store is
 // not read.
 func newAnswerPrinter(ctx context.Context, out io.Writer, sessionID string, messages messageLister, continued bool) (*answerPrinter, error) {
-	p := &answerPrinter{out: out, sessionID: sessionID, replies: make(map[string]replyState)}
+	p := &answerPrinter{out: out, sessionID: sessionID, replies: make(map[string]replyState), seenTools: make(map[string]struct{})}
 	if !continued {
 		return p, nil
 	}
@@ -68,6 +75,55 @@ func (p *answerPrinter) isReply(msg message.Message) bool {
 		msg.Role == message.Assistant &&
 		!msg.IsSummaryMessage &&
 		len(msg.Parts) > 0
+}
+
+// withJSON switches the printer to structured output. The text is still
+// tracked so the deltas stay correct, but it is emitted as events rather
+// than written raw.
+func (p *answerPrinter) withJSON(emit *runjson.Emitter) {
+	p.emit = emit
+}
+
+// writeParts emits tool call and result events for the parts of msg that
+// have not been reported yet.
+func (p *answerPrinter) writeParts(msg message.Message) {
+	if p.emit == nil || msg.SessionID != p.sessionID {
+		return
+	}
+	if p.seenTools == nil {
+		p.seenTools = make(map[string]struct{})
+	}
+	for _, tc := range msg.ToolCalls() {
+		key := "call:" + tc.ID
+		if _, ok := p.seenTools[key]; ok {
+			continue
+		}
+		p.seenTools[key] = struct{}{}
+		p.emit.Emit(runjson.Event{
+			Type:       runjson.TypeToolCall,
+			SessionID:  msg.SessionID,
+			MessageID:  msg.ID,
+			ToolCallID: tc.ID,
+			Name:       tc.Name,
+			Input:      tc.Input,
+		})
+	}
+	for _, tr := range msg.ToolResults() {
+		key := "result:" + tr.ToolCallID
+		if _, ok := p.seenTools[key]; ok {
+			continue
+		}
+		p.seenTools[key] = struct{}{}
+		p.emit.Emit(runjson.Event{
+			Type:       runjson.TypeToolResult,
+			SessionID:  msg.SessionID,
+			MessageID:  msg.ID,
+			ToolCallID: tr.ToolCallID,
+			Name:       tr.Name,
+			Content:    tr.Content,
+			IsError:    tr.IsError,
+		})
+	}
 }
 
 // write prints the text that msg adds to what has been seen of the reply.
@@ -108,10 +164,29 @@ func (p *answerPrinter) write(msg message.Message) {
 	if p.printed || strings.TrimSpace(part) != "" {
 		p.printed = true
 		st.shown = st.shown || part != ""
-		fmt.Fprint(p.out, part)
+		if p.emit == nil {
+			fmt.Fprint(p.out, part)
+		} else if part != "" {
+			p.emit.Emit(runjson.Event{
+				Type:      runjson.TypeText,
+				SessionID: msg.SessionID,
+				MessageID: msg.ID,
+				Model:     modelLabel(msg),
+				Text:      content,
+				Delta:     part,
+			})
+		}
 	}
 	st.content = content
 	p.replies[msg.ID] = st
+}
+
+// modelLabel names the model that produced msg, for event consumers.
+func modelLabel(msg message.Message) string {
+	if msg.ModelName != "" {
+		return msg.ModelName
+	}
+	return msg.Model
 }
 
 // flush prints whatever the message events have not delivered. The agent
@@ -129,6 +204,7 @@ func (p *answerPrinter) flush(ctx context.Context, messages messageLister) {
 		return
 	}
 	for _, msg := range msgs {
+		p.writeParts(msg)
 		p.write(msg)
 	}
 }
@@ -167,6 +243,7 @@ func (p *answerPrinter) printUntilDone(
 			if p.isReply(event.Payload) {
 				stopSpinner()
 			}
+			p.writeParts(event.Payload)
 			p.write(event.Payload)
 
 		case <-ctx.Done():

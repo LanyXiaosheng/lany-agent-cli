@@ -90,7 +90,7 @@ func newRunServer(t *testing.T, holdSend bool, stream func(http.ResponseWriter, 
 
 func runAgainst(ctx context.Context, c *client.Client) error {
 	ws := &proto.Workspace{ID: "w", Config: &config.Config{Options: &config.Options{}}}
-	return runNonInteractive(ctx, c, ws, "hi", "", "", "", true, "", false)
+	return runNonInteractive(ctx, c, ws, "hi", "", "", "", true, "", false, false)
 }
 
 // runComplete writes rc as the run's RunComplete event.
