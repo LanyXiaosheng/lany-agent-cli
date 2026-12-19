@@ -160,6 +160,39 @@ func (q *Quit) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	}
 	buttons := strings.Join(buttonViews, " ")
 	buttonsWidth := lipgloss.Width(buttons)
+	horizontal := true
+
+	// The two labels are wide in Chinese. When the usual padding would
+	// push the row past a narrow terminal, tighten it first, then stack
+	// the buttons, so they stay visible and clickable. Two cells stay free
+	// so the row never touches the frame.
+	frameStyle := q.com.Styles.Dialog.Quit.Frame
+	const edgeGap = 2
+	maxInner := area.Dx() - frameStyle.GetHorizontalFrameSize() - edgeGap
+	// Padding 0 is not an option: common.Button reads it as "use the
+	// default". One cell per side is the tightest the row can get.
+	if buttonsWidth > maxInner {
+		for i := range buttonOpts {
+			buttonOpts[i].Padding = 1
+			buttonViews[i] = common.Button(q.com.Styles, buttonOpts[i])
+		}
+		buttons = strings.Join(buttonViews, " ")
+		buttonsWidth = lipgloss.Width(buttons)
+	}
+	if buttonsWidth > maxInner {
+		horizontal = false
+		buttonsWidth = 0
+		for _, v := range buttonViews {
+			buttonsWidth = max(buttonsWidth, lipgloss.Width(v))
+		}
+		// Pad every row to the widest button and left-align it, so the
+		// block centers as one and the hit layers can share one x.
+		padded := make([]string, len(buttonViews))
+		for i, v := range buttonViews {
+			padded[i] = lipgloss.NewStyle().Width(buttonsWidth).Render(v)
+		}
+		buttons = strings.Join(padded, "\n")
+	}
 
 	// Quitting cuts off any subagent mid-turn, so say how many are running.
 	var warningText string
@@ -202,14 +235,22 @@ func (q *Quit) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		return baseStyle.Render(lipgloss.JoinVertical(lipgloss.Center, lines...)), buttonLine
 	}
 
+	buttonsHeight := 1
+	if !horizontal {
+		buttonsHeight = len(buttonViews)
+	}
+
 	// Wrap inside the frame's padding first. That costs lines; when it
 	// makes the dialog taller than the screen, wrap to the border instead.
-	frameStyle := q.com.Styles.Dialog.Quit.Frame
-	blankRow := strings.Repeat(" ", buttonsWidth)
-	textWidth := max(buttonsWidth, area.Dx()-frameStyle.GetHorizontalFrameSize()-baseStyle.GetHorizontalFrameSize())
+	// The button row is blanked while measuring so the layers painted on
+	// top of it are the only copy.
+	blankRow := strings.Repeat(strings.Repeat(" ", buttonsWidth)+"\n", buttonsHeight-1) + strings.Repeat(" ", buttonsWidth)
+	// Leave a cell of padding on each side: a line wrapped to the exact
+	// inner width would touch the frame and read as clipped.
+	textWidth := max(buttonsWidth, area.Dx()-frameStyle.GetHorizontalFrameSize()-baseStyle.GetHorizontalFrameSize()-edgeGap)
 	content, buttonLine := render(textWidth, blankRow, 0)
 	if lipgloss.Height(content)+frameStyle.GetVerticalFrameSize() > area.Dy() {
-		textWidth = max(buttonsWidth, area.Dx()-frameStyle.GetHorizontalBorderSize()-baseStyle.GetHorizontalFrameSize())
+		textWidth = max(buttonsWidth, area.Dx()-frameStyle.GetHorizontalBorderSize()-baseStyle.GetHorizontalFrameSize()-edgeGap)
 		content, buttonLine = render(textWidth, blankRow, 0)
 	}
 	// Still too tall without the padding: drop the hints, then the blank
@@ -249,10 +290,10 @@ func (q *Quit) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	buttonsY := contentY + buttonLine
 
 	q.compositor = nil
-	buttonsRect := image.Rect(buttonsX, buttonsY, buttonsX+buttonsWidth, buttonsY+1)
+	buttonsRect := image.Rect(buttonsX, buttonsY, buttonsX+buttonsWidth, buttonsY+buttonsHeight)
 	if buttonsRect.In(center) {
 		DrawCenter(scr, area, view)
-		q.compositor = drawButtons(scr, buttonsX, buttonsY, buttonViews)
+		q.compositor = drawButtons(scr, buttonsX, buttonsY, buttonViews, horizontal)
 	} else {
 		// The buttons don't fit on screen as layers, so render them inline
 		// as part of the content instead: the user always sees them.
@@ -268,13 +309,18 @@ func (*Quit) HandlesHover() bool {
 }
 
 // drawButtons paints the buttons as layers at the given position and returns
-// a compositor whose layer bounds serve as mouse hit regions.
-func drawButtons(scr uv.Screen, x, y int, views []string) *lipgloss.Compositor {
+// a compositor whose layer bounds serve as mouse hit regions. Stacked
+// buttons get one row each.
+func drawButtons(scr uv.Screen, x, y int, views []string, horizontal bool) *lipgloss.Compositor {
 	layers := make([]*lipgloss.Layer, len(views))
-	bx := x
+	bx, by := x, y
 	for i, v := range views {
-		layers[i] = lipgloss.NewLayer(v).X(bx).Y(y).ID(fmt.Sprintf("btn_%d", i))
-		bx += lipgloss.Width(v) + 1 // one cell between buttons
+		layers[i] = lipgloss.NewLayer(v).X(bx).Y(by).ID(fmt.Sprintf("btn_%d", i))
+		if horizontal {
+			bx += lipgloss.Width(v) + 1 // one cell between buttons
+		} else {
+			by++
+		}
 	}
 	compositor := lipgloss.NewCompositor(layers...)
 	compositor.Draw(scr, scr.Bounds())
