@@ -2,11 +2,12 @@
 #
 # 作用：在上游仓库里每天自动构建一次 goreleaser-pro 的 nightly 版本，
 #       用 cosign 签名、syft 生成 SBOM，产物作为 artifact 保留 30 天。
-# 现状：本仓库跑不了，原因有三条：
+# 现状：本仓库跑不了，原因有两条：
 #   1. runs-on 指定的是 blacksmith-8vcpu-ubuntu-2404，那是 Blacksmith 的
 #      付费自建 runner，本仓库没有接入。
 #   2. 需要 GORELEASER_KEY（goreleaser-pro 的许可证密钥），本仓库没有。
-#   3. 需要 cosign 签名和 id-token 权限，属于上游的供应链流程。
+# 另外它还跑 cosign 签名和 syft 生成 SBOM，那些本身不需要额外条件，
+# 只是上游供应链流程的一部分。
 # 处理：停掉定时触发，只留手动。你已有的 release.yml 走 goreleaser 免费版，
 #       已经能满足发版需求。
 name: nightly
