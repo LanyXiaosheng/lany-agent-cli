@@ -3,6 +3,7 @@ package model
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/history"
@@ -91,13 +92,17 @@ func TestRestoreFileContent(t *testing.T) {
 	require.Equal(t, "original", string(data))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
+	// Windows does not map Go's permission bits onto real ACLs, so the
+	// mode read back is not the one requested.
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 
 	require.NoError(t, os.Chmod(path, 0o755))
 	require.NoError(t, restoreFileContent(path, "updated"))
 	info, err = os.Stat(path)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o755), info.Mode().Perm(), "existing permissions are preserved")
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o755), info.Mode().Perm(), "existing permissions are preserved")
+	}
 	data, err = os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, "updated", string(data))

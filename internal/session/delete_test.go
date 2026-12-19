@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -110,7 +111,17 @@ func TestDeleteCoalescesReclaims(t *testing.T) {
 	require.Less(t, dbSize(t, dataDir), int64(6<<20), "the first delete must reclaim")
 
 	require.NoError(t, svc.Delete(t.Context(), second))
-	require.Greater(t, dbSize(t, dataDir), int64(1<<20), "a delete right after another must leave reclaiming to later")
+	// The timer is the direct evidence that reclaiming was deferred. The
+	// file size only reflects it once SQLite has flushed the second
+	// session's pages, which Windows does not do before the delete
+	// returns, so it is checked where that ordering holds.
+	svc.reclaimMu.Lock()
+	deferred := svc.reclaimTimer != nil
+	svc.reclaimMu.Unlock()
+	require.True(t, deferred, "a delete right after another must leave reclaiming to later")
+	if runtime.GOOS != "windows" {
+		require.Greater(t, dbSize(t, dataDir), int64(1<<20), "a delete right after another must leave reclaiming to later")
+	}
 
 	require.Eventually(t, func() bool {
 		return dbSize(t, dataDir) < 1<<20

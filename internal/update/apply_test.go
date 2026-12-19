@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -110,7 +111,11 @@ func TestReplaceExecutableReplacesAtomically(t *testing.T) {
 	require.Equal(t, "new binary", string(got))
 	info, err := os.Stat(dest)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	// Windows does not map Go's permission bits onto real ACLs, so the
+	// mode read back is not the one requested.
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	}
 
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
