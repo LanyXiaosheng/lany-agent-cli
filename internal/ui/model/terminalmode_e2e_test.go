@@ -36,7 +36,7 @@ func TestTUIThemeFollowsTerminalAppearance(t *testing.T) {
 	}
 
 	bin := filepath.Join(t.TempDir(), "lany-appearance-test")
-	build := exec.Command("go", "build", "-o", bin, "github.com/charmbracelet/crush")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/charmbracelet/crush")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("building the binary failed: %v\n%s", err, out)
@@ -59,7 +59,7 @@ func TestTUIThemeFollowsTerminalAppearance(t *testing.T) {
 	// config is read from crush.json in that directory.
 	require.NoError(t, os.WriteFile(filepath.Join(cfgDir, "crush.json"), cfgBytes, 0o644))
 
-	cmd := exec.Command(bin)
+	cmd := exec.CommandContext(t.Context(), bin)
 	cmd.Dir = home
 	// No COLORFGBG: the terminal's OSC 11 reply is the only source of
 	// polarity, which is exactly the path being tested.
@@ -161,7 +161,7 @@ func TestTUIThemeFollowsAppearancePush(t *testing.T) {
 	}
 
 	bin := filepath.Join(t.TempDir(), "lany-push-test")
-	build := exec.Command("go", "build", "-o", bin, "github.com/charmbracelet/crush")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/charmbracelet/crush")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("building the binary failed: %v\n%s", err, out)
@@ -172,7 +172,7 @@ func TestTUIThemeFollowsAppearancePush(t *testing.T) {
 	cfgBytes := []byte(`{"options":{"tui":{"active_theme":"lany-aurora","follow_terminal_theme":true}}}`)
 	require.NoError(t, os.WriteFile(filepath.Join(cfgDir, "crush.json"), cfgBytes, 0o644))
 
-	cmd := exec.Command(bin)
+	cmd := exec.CommandContext(t.Context(), bin)
 	cmd.Dir = home
 	cmd.Env = []string{
 		"HOME=" + home,

@@ -57,9 +57,9 @@ func TestBundledThemesAreBuiltin(t *testing.T) {
 }
 
 // TestThemeFileSyntaxOverridesChroma checks a theme file's syntax block
-// repaints the chroma tokens and leaves the ones it omits alone.
+// repaints the chroma tokens and leaves the ones it omits alone. It is not
+// parallel: setTestThemeDirs writes package-level state.
 func TestThemeFileSyntaxOverridesChroma(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	setTestThemeDirs(t, []string{dir})
 

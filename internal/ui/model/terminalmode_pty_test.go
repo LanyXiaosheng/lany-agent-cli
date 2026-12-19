@@ -34,14 +34,14 @@ func TestTUIQueriesTerminalBackground(t *testing.T) {
 	}
 
 	bin := filepath.Join(t.TempDir(), "lany-bg-test")
-	build := exec.Command("go", "build", "-o", bin, "github.com/charmbracelet/crush")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "github.com/charmbracelet/crush")
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("building the binary failed: %v\n%s", err, out)
 	}
 
 	home := t.TempDir()
-	cmd := exec.Command(bin)
+	cmd := exec.CommandContext(t.Context(), bin)
 	cmd.Dir = home
 	// A clean environment: no COLORFGBG, so only the OSC 11 query can tell
 	// the program the terminal's polarity.
