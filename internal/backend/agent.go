@@ -417,6 +417,20 @@ func (b *Backend) AddNote(workspaceID, sessionID, text string) error {
 	return nil
 }
 
+// RemoveQueuedPrompt removes one visible queued prompt from the session.
+func (b *Backend) RemoveQueuedPrompt(workspaceID, sessionID string, index int) (string, bool, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", false, err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return "", false, nil
+	}
+	prompt, ok := coord.RemoveQueuedPrompt(sessionID, index)
+	return prompt, ok, nil
+}
+
 // QueuedPromptsList returns the list of queued prompt strings for a
 // session.
 func (b *Backend) QueuedPromptsList(workspaceID, sessionID string) ([]string, error) {

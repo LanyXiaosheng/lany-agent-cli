@@ -118,13 +118,18 @@ func (m *UI) buildSkillStatusItems() []skillStatusItem {
 		}
 		stateNames[name] = struct{}{}
 		icon := t.Resource.OnlineIcon.String()
+		description := ""
 		if state.State == skills.StateError {
 			icon = t.Resource.ErrorIcon.String()
+			if state.Err != nil {
+				description = state.Err.Error()
+			}
 		}
 		items = append(items, skillStatusItem{
-			icon:  icon,
-			name:  name,
-			title: t.Resource.Name.Render(name),
+			icon:        icon,
+			name:        name,
+			title:       t.Resource.Name.Render(name),
+			description: description,
 		})
 	}
 

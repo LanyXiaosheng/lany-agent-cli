@@ -50,13 +50,13 @@ func TestAWSSSOSuccessMatchesOAuth(t *testing.T) {
 	lines := drawFits(t, m, 100, 30)
 	row := -1
 	for i, l := range lines {
-		if strings.Contains(l, "Authentication successful!") {
+		if strings.Contains(l, "认证成功！") {
 			row = i
 		}
 	}
 	require.NotEqual(t, -1, row)
 	require.NotContains(t, lines[row], "✓")
-	require.Contains(t, lines[row], "│ Authentication successful!")
+	require.Contains(t, lines[row], "│ 认证成功！")
 	require.Equal(t, "│", strings.Trim(strings.TrimSpace(lines[row-1]), " │")+"│", "blank line above")
 	require.Equal(t, "│", strings.Trim(strings.TrimSpace(lines[row+1]), " │")+"│", "blank line below")
 }
@@ -100,7 +100,7 @@ func TestAWSSSOShrinksToShortScreen(t *testing.T) {
 			m.SetURL("https://device.sso.us-east-1.amazonaws.com/?user_code=ABCD-EFGH")
 			out := strings.Join(drawFits(t, m, w, h), "\n")
 			// The way out always stays; the main action too where both fit.
-			require.Contains(t, out, "esc cancel", "%dx%d", w, h)
+			require.Contains(t, out, "esc 取消", "%dx%d", w, h)
 			if w >= 40 {
 				require.Contains(t, out, "enter open in browser", "%dx%d", w, h)
 			}

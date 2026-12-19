@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/crush/internal/home"
 	"github.com/charmbracelet/crush/internal/pubsub"
@@ -39,6 +40,20 @@ type Manager struct {
 
 	broker       *pubsub.Broker[Event]
 	globalMirror bool
+
+	// Discovery inputs retained so a file change can trigger a fresh
+	// discovery without rebuilding the Manager. Zero values mean the
+	// manager was constructed directly and cannot be rediscovered.
+	discoveryCfg  DiscoveryConfig
+	hasDiscovery  bool
+	disabled      []string
+	snapshotKey   string
+	filesFP       string
+	reloadMu      sync.Mutex
+	watchInterval time.Duration
+	watchMu       sync.Mutex
+	watchCancel   context.CancelFunc
+	watchDone     chan struct{}
 }
 
 // ManagerOption configures a Manager at construction time.
@@ -128,8 +143,11 @@ func (m *Manager) SetDisabled(disabled []string) {
 	if m == nil {
 		return
 	}
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.disabled = slices.Clone(disabled)
 	m.activeSkills = Filter(m.allSkills, disabled)
 	m.tracker.SetActive(m.activeSkills)
 }
@@ -193,6 +211,10 @@ func (m *Manager) SubscribeEvents(ctx context.Context) <-chan pubsub.Event[Event
 
 // Shutdown releases broker resources.
 func (m *Manager) Shutdown() {
+	if m == nil {
+		return
+	}
+	m.StopWatcher()
 	if m.broker != nil {
 		m.broker.Shutdown()
 	}
@@ -203,9 +225,117 @@ func (m *Manager) Shutdown() {
 // manager holding the results, the roots and cfg.WorkingDir.
 func NewManagerFromConfig(cfg DiscoveryConfig, projectDir string, opts ...ManagerOption) *Manager {
 	cfg.SkillsPaths = TrustedRoots(cfg.ResolvePaths(), projectDir)
+	// Snapshot the file metadata before discovery: a change landing while
+	// discovery runs still differs from this snapshot on the first
+	// watcher tick and triggers a fresh pass.
+	fp := skillFilesFingerprint(cfg.SkillsPaths)
 	allSkills, activeSkills, states := DiscoverFromConfig(cfg)
 	opts = append([]ManagerOption{WithResolvedPaths(cfg.SkillsPaths), WithWorkingDir(cfg.WorkingDir)}, opts...)
-	return NewManager(allSkills, activeSkills, states, opts...)
+	m := NewManager(allSkills, activeSkills, states, opts...)
+	m.reloadMu.Lock()
+	m.discoveryCfg = cfg
+	m.hasDiscovery = true
+	m.disabled = EffectiveDisabled(cfg.DisabledSkills, cfg.RepoDisabled, cfg.RepoEnabled)
+	m.snapshotKey = skillsSnapshotKey(allSkills, states)
+	m.filesFP = fp
+	m.reloadMu.Unlock()
+	return m
+}
+
+// Rediscover re-runs skill discovery against the manager's stored
+// discovery config and swaps in the new snapshot when anything changed.
+// It returns true when the snapshot changed and events were published.
+// A manager built without a discovery config is a no-op.
+func (m *Manager) Rediscover() bool {
+	if m == nil {
+		return false
+	}
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+
+	m.mu.RLock()
+	hasDiscovery := m.hasDiscovery
+	cfg := m.discoveryCfg
+	disabled := slices.Clone(m.disabled)
+	prevKey := m.snapshotKey
+	m.mu.RUnlock()
+	if !hasDiscovery {
+		return false
+	}
+
+	allSkills, _, states := DiscoverFromConfig(cfg)
+	activeSkills := Filter(allSkills, disabled)
+	key := skillsSnapshotKey(allSkills, states)
+	if key == prevKey {
+		return false
+	}
+
+	m.mu.Lock()
+	m.allSkills = allSkills
+	m.activeSkills = activeSkills
+	m.states = cloneStates(states)
+	m.disabled = disabled
+	m.snapshotKey = key
+	m.tracker.SetActive(activeSkills)
+	m.mu.Unlock()
+
+	m.PublishStates(states)
+	return true
+}
+
+// skillsSnapshotKey fingerprints everything the rest of the app derives
+// from a discovery pass: skill metadata used in prompts/catalogs and the
+// per-file states used by diagnostics. Instructions are excluded because
+// invocation and view tools read SKILL.md from disk on demand.
+func skillsSnapshotKey(all []*Skill, states []*SkillState) string {
+	var b strings.Builder
+	for _, s := range all {
+		if s == nil {
+			continue
+		}
+		b.WriteString("s\x00")
+		b.WriteString(s.Name)
+		b.WriteString("\x00")
+		b.WriteString(s.Description)
+		b.WriteString("\x00")
+		b.WriteString(s.Path)
+		b.WriteString("\x00")
+		b.WriteString(s.SkillFilePath)
+		b.WriteString("\x00")
+		if s.UserInvocable {
+			b.WriteString("1")
+		} else {
+			b.WriteString("0")
+		}
+		b.WriteString("\x00")
+		if s.DisableModelInvocation {
+			b.WriteString("1")
+		} else {
+			b.WriteString("0")
+		}
+		b.WriteString("\x00")
+		b.WriteString(s.ArgumentHint)
+		b.WriteString("\n")
+	}
+	for _, st := range states {
+		if st == nil {
+			continue
+		}
+		errStr := ""
+		if st.Err != nil {
+			errStr = st.Err.Error()
+		}
+		b.WriteString("t\x00")
+		b.WriteString(st.Name)
+		b.WriteString("\x00")
+		b.WriteString(st.Path)
+		b.WriteString("\x00")
+		b.WriteString(string(rune('0' + int(st.State))))
+		b.WriteString("\x00")
+		b.WriteString(errStr)
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // DiscoverFromConfig walks the embedded builtin FS and every path in

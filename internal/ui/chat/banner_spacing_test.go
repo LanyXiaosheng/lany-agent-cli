@@ -76,7 +76,7 @@ func stripStyle(s string) string {
 }
 
 // A cancelled turn that made tool calls renders those calls below this item,
-// each with its own interrupted result. Repeating "Canceled" here put it
+// each with its own interrupted result. Repeating "已取消" here put it
 // above the tools it described.
 func TestCanceledBannerYieldsToToolCalls(t *testing.T) {
 	t.Parallel()
@@ -90,7 +90,7 @@ func TestCanceledBannerYieldsToToolCalls(t *testing.T) {
 	item, ok := NewAssistantMessageItem(&sty, withTools).(*AssistantMessageItem)
 	require.True(t, ok)
 	out, _ := item.renderMessageContent(80)
-	require.NotContains(t, stripStyle(out), "Canceled",
+	require.NotContains(t, stripStyle(out), "已取消",
 		"the tool rows carry the outcome; this would sit above them")
 
 	// With no tool calls there is nothing else to say it, so it stays.
@@ -101,5 +101,5 @@ func TestCanceledBannerYieldsToToolCalls(t *testing.T) {
 	item, ok = NewAssistantMessageItem(&sty, bare).(*AssistantMessageItem)
 	require.True(t, ok)
 	out, _ = item.renderMessageContent(80)
-	require.Contains(t, stripStyle(out), "Canceled")
+	require.Contains(t, stripStyle(out), "已取消")
 }

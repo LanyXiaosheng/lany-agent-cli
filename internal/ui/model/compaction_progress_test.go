@@ -40,7 +40,7 @@ func TestSummarizingProgressDrivesPill(t *testing.T) {
 		Progress:  note,
 	}))
 	require.Equal(t, note, m.summarizingNote)
-	require.Equal(t, "Hang on...", m.textarea.Placeholder)
+	require.Equal(t, "正在整理上下文，请稍候…", m.textarea.Placeholder)
 	pill := ansi.Strip(m.pillsView)
 	require.Contains(t, pill, "Compacting • 40 Messages • Checkpoint 1.2K/8.2K Tokens")
 	require.NotContains(t, pill, "To-Do", "the compaction replaces the todo pill")
@@ -54,7 +54,7 @@ func TestSummarizingProgressDrivesPill(t *testing.T) {
 		Done:      true,
 	}))
 	require.Empty(t, m.summarizingNote)
-	require.NotEqual(t, "Hang on...", m.textarea.Placeholder)
+	require.NotEqual(t, "正在整理上下文，请稍候…", m.textarea.Placeholder)
 	require.Contains(t, ansi.Strip(m.pillsView), "To-Do", "the todos come back once it ends")
 }
 

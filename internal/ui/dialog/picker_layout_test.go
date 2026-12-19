@@ -18,7 +18,7 @@ func TestPickerShortTerminalShowsOneRow(t *testing.T) {
 	require.NoError(t, err)
 	lines := drawFits(t, c, 60, 8)
 	text := strings.Join(lines, "\n")
-	require.Contains(t, text, "New Session", "a list row is shown:\n%s", text)
+	require.Contains(t, text, "新建会话", "a list row is shown:\n%s", text)
 	require.Contains(t, lines[7], "╰", "the dialog uses every row:\n%s", text)
 	require.Contains(t, text, "esc", "the help stays:\n%s", text)
 }

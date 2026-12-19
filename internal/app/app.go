@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -40,6 +41,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
@@ -185,6 +187,16 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	}
 
 	app.setupEvents()
+
+	// Watch skill roots so SKILL.md additions, edits, and removals are
+	// picked up without restarting the workspace.
+	if app.Skills != nil {
+		app.Skills.StartWatcher(app.eventsCtx)
+		app.cleanupFuncs = append(app.cleanupFuncs, func(context.Context) error {
+			app.Skills.StopWatcher()
+			return nil
+		})
+	}
 
 	// Start the pinentry watcher so terminal-based GPG passphrase prompts
 	// (pinentry-curses/pinentry-tty) get exclusive terminal access while a
@@ -367,7 +379,11 @@ func (app *App) ReportCurrentSession(sessionID string) {
 
 // RunNonInteractive runs the application in non-interactive mode with the
 // given prompt, printing to stdout.
-func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt, largeModel, smallModel, reasoningEffort string, hideSpinner bool, continueSessionID string, useLast bool) error {
+func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt, largeModel, smallModel, reasoningEffort string, hideSpinner bool, continueSessionID string, useLast bool, opts ...RunNonInteractiveOption) error {
+	cfg := runNonInteractiveOptions{}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	slog.Info("Running in non-interactive mode")
 
 	// No dialog can answer an integrated pinentry prompt here, so GPG
@@ -398,8 +414,8 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 		progress  bool
 	)
 
-	stderrTTY = term.IsTerminal(os.Stderr.Fd())
-	progress = app.config.Config().Options.Progress == nil || *app.config.Config().Options.Progress
+	stderrTTY = term.IsTerminal(os.Stderr.Fd()) && !cfg.json
+	progress = (app.config.Config().Options.Progress == nil || *app.config.Config().Options.Progress) && !cfg.json
 
 	if !hideSpinner && stderrTTY {
 		activeTheme := ""
@@ -478,6 +494,16 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 	if err != nil {
 		return err
 	}
+	var emitter *runjson.Emitter
+	if cfg.json {
+		emitter = runjson.NewEmitter(output)
+		answer.withJSON(emitter)
+		emitter.Emit(runjson.Event{
+			Type:      runjson.TypeSession,
+			SessionID: sess.ID,
+			Model:     cfg.OrModelLabel(app.config.Config()),
+		})
+	}
 
 	// Subscribe before the agent starts, so no update is published before
 	// anyone listens.
@@ -502,7 +528,10 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 
 		// Always print a newline at the end. If output is a TTY this will
 		// prevent the prompt from overwriting the last line of output.
-		_, _ = fmt.Fprintln(output)
+		// Structured output is line-delimited already.
+		if !cfg.json {
+			_, _ = fmt.Fprintln(output)
+		}
 	}()
 
 	beforeWait := func() {
@@ -512,7 +541,60 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 			_, _ = fmt.Fprintf(os.Stderr, ansi.SetIndeterminateProgressBar)
 		}
 	}
-	return answer.printUntilDone(ctx, messageEvents, done, app.Messages, beforeWait, stopSpinner)
+	err = answer.printUntilDone(ctx, messageEvents, done, app.Messages, beforeWait, stopSpinner)
+	if emitter != nil {
+		// The run context may be cancelled by now; the usage read still
+		// needs to go through, so detach it.
+		emitter.Emit(app.runResultEvent(context.WithoutCancel(ctx), sess.ID, err))
+	}
+	return err
+}
+
+// runResultEvent builds the terminal event of a structured run, reading
+// the session's usage after the run.
+func (app *App) runResultEvent(ctx context.Context, sessionID string, runErr error) runjson.Event {
+	ev := runjson.Event{Type: runjson.TypeResult, SessionID: sessionID}
+	if runErr != nil {
+		ev.Type = runjson.TypeError
+		ev.Error = runErr.Error()
+		if errors.Is(runErr, context.Canceled) {
+			ev.Cancelled = true
+		}
+	}
+	if sess, err := app.Sessions.Get(ctx, sessionID); err == nil {
+		ev.PromptTokens = sess.PromptTokens
+		ev.CompletionTokens = sess.CompletionTokens
+		ev.Cost = sess.Cost
+	}
+	return ev
+}
+
+// RunNonInteractiveOption configures a non-interactive run.
+type RunNonInteractiveOption func(*runNonInteractiveOptions)
+
+type runNonInteractiveOptions struct {
+	// json switches stdout to the structured NDJSON event stream.
+	json bool
+}
+
+// WithJSONOutput emits structured events instead of plain reply text.
+func WithJSONOutput() RunNonInteractiveOption {
+	return func(o *runNonInteractiveOptions) { o.json = true }
+}
+
+// OrModelLabel names the model a structured run starts on.
+func (o runNonInteractiveOptions) OrModelLabel(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	sel, ok := cfg.Models[config.SelectedModelTypeLarge]
+	if !ok {
+		return ""
+	}
+	if sel.Provider != "" {
+		return sel.Provider + "/" + sel.Model
+	}
+	return sel.Model
 }
 
 func (app *App) UpdateAgentModel(ctx context.Context) error {
@@ -1069,6 +1151,20 @@ func (app *App) Shutdown() {
 		}
 	}
 	wg.Wait()
+}
+
+// SyncPermissionAllowlist reloads the configured tool allowlist into the
+// permission service. Config writes change the stored list but not the
+// copy the service was built with, so callers invoke this after any
+// permissions.allowed_tools write.
+func (app *App) SyncPermissionAllowlist() {
+	cfg := app.config.Config()
+	var allowed []string
+	if cfg != nil && cfg.Permissions != nil && cfg.Permissions.AllowedTools != nil {
+		servers := append(slices.Collect(maps.Keys(cfg.MCP)), config.DockerMCPName)
+		allowed = mcpname.UpgradeAllowList(cfg.Permissions.AllowedTools, servers)
+	}
+	app.Permissions.SetAllowedTools(allowed)
 }
 
 // checkForUpdates checks for available updates.

@@ -57,18 +57,18 @@ func TestRunningToolShowsTookInHeader(t *testing.T) {
 	}
 	item := newBaseToolMessageItem(&sty, tc, nil, &ViewToolRenderContext{}, false)
 	out := ansi.Strip(item.RawRender(120))
-	require.NotContains(t, out, "took", "a quick tool shows no duration")
+	require.NotContains(t, out, "1s", "a quick tool shows no duration")
 	require.NotContains(t, out, "Waiting for tool response", "the waiting line is gone")
 
 	tc.StartedAtMs = time.Now().Add(-3 * time.Second).UnixMilli()
 	item.SetToolCall(tc)
-	require.Contains(t, ansi.Strip(item.RawRender(120)), "took=3s", "a long-running tool shows its own duration")
+	require.Contains(t, ansi.Strip(item.RawRender(120)), "3s", "a long-running tool shows its own duration")
 
 	// A call still queued behind others has not started, so it has no
 	// duration to show.
 	tc.StartedAtMs = 0
 	item.SetToolCall(tc)
-	require.NotContains(t, ansi.Strip(item.RawRender(120)), "took")
+	require.NotContains(t, ansi.Strip(item.RawRender(120)), "3s")
 }
 
 func TestToolHeaderShowsTookWithoutOtherParams(t *testing.T) {
@@ -79,7 +79,8 @@ func TestToolHeaderShowsTookWithoutOtherParams(t *testing.T) {
 		Status:  ToolStatusRunning,
 		Elapsed: 3 * time.Second,
 	}))
-	require.Contains(t, out, "Agent (took=3s)", "no placeholder param is needed for a duration-only header")
+	require.Contains(t, out, "Agent", "no placeholder param is needed for a duration-only header")
+	require.Contains(t, out, "3s", "the duration sits at the end of the row")
 
 	header := toolHeader(&sty, ToolStatusRunning, "View", 120, &ToolRenderOpts{Status: ToolStatusRunning}, "/tmp/a.go")
 	block, ok := toolStateBlock(&sty, &ToolRenderOpts{Status: ToolStatusRunning}, 120, header)

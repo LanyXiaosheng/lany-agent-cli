@@ -333,11 +333,11 @@ func newPickerTestModels() *Models {
 func TestModelsNarrowKeepsContext(t *testing.T) {
 	t.Parallel()
 	text := strings.Join(drawFits(t, newPickerTestModels(), 40, 30), "\n")
-	require.Contains(t, text, "Large")
-	require.Contains(t, text, "Small")
+	require.Contains(t, text, "主力")
+	require.Contains(t, text, "轻量")
 	require.Contains(t, text, "…")
 
 	text = strings.Join(drawFits(t, newPickerTestModels(), 100, 30), "\n")
-	require.Contains(t, text, "Large Task")
+	require.Contains(t, text, "主力")
 	require.Contains(t, text, largeModelInputPlaceholder)
 }

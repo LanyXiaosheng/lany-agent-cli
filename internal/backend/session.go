@@ -22,6 +22,16 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceID, title string) 
 	return ws.CreateSession(ctx, title)
 }
 
+// ForkSession copies a session's transcript into a new session.
+func (b *Backend) ForkSession(ctx context.Context, workspaceID, sourceSessionID, title string) (session.Session, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return session.Session{}, err
+	}
+
+	return ws.ForkSession(ctx, sourceSessionID, title)
+}
+
 // GetSession retrieves a session by workspace and session ID.
 func (b *Backend) GetSession(ctx context.Context, workspaceID, sessionID string) (session.Session, error) {
 	ws, err := b.GetWorkspace(workspaceID)
@@ -40,6 +50,16 @@ func (b *Backend) ListSessions(ctx context.Context, workspaceID string) ([]sessi
 	}
 
 	return ws.Sessions.List(ctx)
+}
+
+// SearchSessions searches session titles and message content in a workspace.
+func (b *Backend) SearchSessions(ctx context.Context, workspaceID, query string) ([]proto.SessionSearchHit, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	return ws.SearchSessions(ctx, query)
 }
 
 // GetAgentSession returns session metadata with the agent's busy

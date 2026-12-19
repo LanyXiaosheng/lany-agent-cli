@@ -46,11 +46,11 @@ func TestNotificationsShowsHighlightedDescription(t *testing.T) {
 	n := NewNotifications(&common.Common{Styles: &s, Workspace: notificationsTestWorkspace{}})
 
 	for _, w := range []int{100, 40} {
-		require.Contains(t, drawNotifications(n, w, 30), "Automatically detect the best")
+		require.Contains(t, drawNotifications(n, w, 30), "自动选择当前环境最佳")
 	}
 	n.HandleMsg(tea.KeyPressMsg{Code: tea.KeyDown})
 	out := drawNotifications(n, 100, 30)
-	require.NotContains(t, out, "Automatically detect")
+	require.NotContains(t, out, "自动选择当前环境最佳")
 	require.Contains(t, out, AllNotificationStyles[1].Description[:20])
 }
 
@@ -71,7 +71,7 @@ func TestNotificationsNoDoubleBlankBeforeHelp(t *testing.T) {
 	for i := 1; i < len(rows); i++ {
 		require.Falsef(t, rows[i] == "" && rows[i-1] == "", "two blank rows in a row:\n%s", scr.String())
 	}
-	require.Contains(t, strings.Join(rows, "\n"), "Disabled")
+	require.Contains(t, strings.Join(rows, "\n"), "关闭通知")
 }
 
 // TestNotificationsShortScreenKeepsList verifies the options list keeps
@@ -85,8 +85,8 @@ func TestNotificationsShortScreenKeepsList(t *testing.T) {
 		for h := 16; h >= 9; h-- {
 			n := NewNotifications(&common.Common{Styles: &s, Workspace: notificationsTestWorkspace{}})
 			text := strings.Join(drawFits(t, n, w, h), "\n")
-			require.Contains(t, text, "Auto", "%dx%d", w, h)
-			require.Contains(t, text, "esc exit", "%dx%d", w, h)
+			require.Contains(t, text, "自动", "%dx%d", w, h)
+			require.Contains(t, text, "esc 关闭", "%dx%d", w, h)
 		}
 	}
 }

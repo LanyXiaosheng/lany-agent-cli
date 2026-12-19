@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"charm.land/log/v2"
+	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/client"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/event"
@@ -18,6 +19,7 @@ import (
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -74,6 +76,7 @@ crush run --continue "Follow up on your last response"
 			reasoningEffort, _ = cmd.Flags().GetString("reasoning-effort")
 			sessionID, _       = cmd.Flags().GetString("session")
 			useLast, _         = cmd.Flags().GetBool("continue")
+			jsonOutput, _      = cmd.Flags().GetBool("json")
 		)
 
 		// Stop on Ctrl+C, SIGTERM and SIGHUP: Execute cancels the command's
@@ -147,7 +150,7 @@ crush run --continue "Follow up on your last response"
 				slog.SetDefault(slog.New(log.New(os.Stderr)))
 			}
 
-			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
+			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose || jsonOutput, sessionID, useLast, jsonOutput)
 		}
 
 		ws, cleanup, err := setupLocalWorkspace(cmd, store)
@@ -176,7 +179,11 @@ crush run --continue "Follow up on your last response"
 			sessionID = sess.ID
 		}
 
-		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
+		var opts []app.RunNonInteractiveOption
+		if jsonOutput {
+			opts = append(opts, app.WithJSONOutput())
+		}
+		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose || jsonOutput, sessionID, useLast, opts...)
 	},
 }
 
@@ -188,6 +195,7 @@ func init() {
 	runCmd.Flags().String("reasoning-effort", "", "Reasoning effort for the model (e.g. low, medium, high). Levels depend on the model; unsupported values are rejected with the accepted values listed")
 	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
+	runCmd.Flags().Bool("json", false, "输出结构化 NDJSON 事件流（session / text / tool_call / tool_result / result）")
 	runCmd.MarkFlagsMutuallyExclusive("session", "continue")
 }
 
@@ -223,6 +231,7 @@ func runNonInteractive(
 	hideSpinner bool,
 	continueSessionID string,
 	useLast bool,
+	jsonOutput bool,
 ) error {
 	slog.Info("Running in non-interactive mode")
 
@@ -356,6 +365,17 @@ func runNonInteractive(
 		out:       os.Stdout,
 		seen:      make(map[string]string),
 	}
+	var emitter *runjson.Emitter
+	if jsonOutput {
+		emitter = runjson.NewEmitter(os.Stdout)
+		stream.emit = emitter
+		emitter.Emit(runjson.Event{
+			Type:      runjson.TypeSession,
+			SessionID: sess.ID,
+			RunID:     runID,
+			Model:     modelLabelFromConfig(ws.Config),
+		})
+	}
 
 	// Start herdr integration when running inside a herdr pane.
 	hc := herdr.Init()
@@ -365,6 +385,9 @@ func runNonInteractive(
 	defer func() {
 		if progress && stderrTTY {
 			_, _ = fmt.Fprintf(os.Stderr, ansi.ResetProgressBar)
+		}
+		if emitter != nil {
+			return
 		}
 		_, _ = fmt.Fprintln(os.Stdout)
 	}()
@@ -397,6 +420,7 @@ func runNonInteractive(
 
 			done, err := stream.handle(ev, stopSpinner)
 			if err != nil {
+				emitRunResult(ctx, c, ws.ID, sess.ID, runID, emitter, err)
 				return err
 			}
 			if done {
@@ -405,8 +429,11 @@ func runNonInteractive(
 				// being torn down or another client, and the output is
 				// cut short.
 				if stream.cancelled && ctx.Err() == nil {
-					return fmt.Errorf("agent run was cancelled on the server before it completed")
+					err := fmt.Errorf("agent run was cancelled on the server before it completed")
+					emitRunResult(ctx, c, ws.ID, sess.ID, runID, emitter, err)
+					return err
 				}
+				emitRunResult(ctx, c, ws.ID, sess.ID, runID, emitter, nil)
 				return nil
 			}
 
@@ -455,6 +482,10 @@ type runStream struct {
 	seen      map[string]string // text of each message as last seen, by ID
 	printed   bool
 	cancelled bool // the terminal RunComplete reported a cancelled run
+	// emit, when set, receives structured events instead of plain text.
+	emit *runjson.Emitter
+	// seenTools holds tool call/result IDs already emitted.
+	seenTools map[string]struct{}
 }
 
 // handle processes one SSE event. Returns done=true when the run
@@ -484,9 +515,14 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 			return false, nil
 		}
 		if s.runID != "" {
+			// Structured output still reports tool activity as it lands;
+			// the text waits for RunComplete so a retried provider
+			// request cannot emit a replaced reply twice.
+			s.writeToolParts(msg)
 			return false, nil
 		}
 		stop()
+		s.writeToolParts(msg)
 		s.write(msg.ID, msg.Content().String())
 		return false, nil
 
@@ -553,6 +589,48 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 	return false, nil
 }
 
+// writeToolParts emits tool call and result events for msg that have not
+// been reported yet.
+func (s *runStream) writeToolParts(msg proto.Message) {
+	if s.emit == nil {
+		return
+	}
+	if s.seenTools == nil {
+		s.seenTools = make(map[string]struct{})
+	}
+	for _, tc := range msg.ToolCalls() {
+		key := "call:" + tc.ID
+		if _, ok := s.seenTools[key]; ok {
+			continue
+		}
+		s.seenTools[key] = struct{}{}
+		s.emit.Emit(runjson.Event{
+			Type:       runjson.TypeToolCall,
+			SessionID:  msg.SessionID,
+			MessageID:  msg.ID,
+			ToolCallID: tc.ID,
+			Name:       tc.Name,
+			Input:      tc.Input,
+		})
+	}
+	for _, tr := range msg.ToolResults() {
+		key := "result:" + tr.ToolCallID
+		if _, ok := s.seenTools[key]; ok {
+			continue
+		}
+		s.seenTools[key] = struct{}{}
+		s.emit.Emit(runjson.Event{
+			Type:       runjson.TypeToolResult,
+			SessionID:  msg.SessionID,
+			MessageID:  msg.ID,
+			ToolCallID: tr.ToolCallID,
+			Name:       tr.Name,
+			Content:    tr.Content,
+			IsError:    tr.IsError,
+		})
+	}
+}
+
 // write prints the text that content adds to what has been seen of the
 // message with the given ID. A message's text normally only grows. Text
 // that is a prefix of what was seen is an out-of-date update and adds
@@ -591,9 +669,59 @@ func (s *runStream) write(id, content string) {
 	// Ignore initial whitespace-only messages.
 	if s.printed || strings.TrimSpace(part) != "" {
 		s.printed = true
-		fmt.Fprint(s.out, part)
+		if s.emit != nil {
+			if part != "" {
+				s.emit.Emit(runjson.Event{
+					Type:      runjson.TypeText,
+					MessageID: id,
+					Text:      content,
+					Delta:     part,
+				})
+			}
+		} else {
+			fmt.Fprint(s.out, part)
+		}
 	}
 	s.seen[id] = content
+}
+
+// emitRunResult writes the terminal event of a structured run, reading the
+// session's usage after the run.
+func emitRunResult(ctx context.Context, c *client.Client, wsID, sessionID, runID string, emitter *runjson.Emitter, runErr error) {
+	if emitter == nil {
+		return
+	}
+	ev := runjson.Event{Type: runjson.TypeResult, SessionID: sessionID, RunID: runID}
+	if runErr != nil {
+		ev.Type = runjson.TypeError
+		ev.Error = runErr.Error()
+		if errors.Is(runErr, context.Canceled) {
+			ev.Cancelled = true
+		}
+	}
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if sess, err := c.GetSession(readCtx, wsID, sessionID); err == nil {
+		ev.PromptTokens = sess.PromptTokens
+		ev.CompletionTokens = sess.CompletionTokens
+		ev.Cost = sess.Cost
+	}
+	emitter.Emit(ev)
+}
+
+// modelLabelFromConfig names the large model a run starts on.
+func modelLabelFromConfig(cfg *config.Config) string {
+	if cfg == nil {
+		return ""
+	}
+	sel, ok := cfg.Models[config.SelectedModelTypeLarge]
+	if !ok {
+		return ""
+	}
+	if sel.Provider != "" {
+		return sel.Provider + "/" + sel.Model
+	}
+	return sel.Model
 }
 
 // waitForAgent polls GetAgentInfo until the agent is ready, with a

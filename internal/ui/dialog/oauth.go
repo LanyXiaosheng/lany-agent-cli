@@ -338,7 +338,7 @@ func (m *OAuth) body(innerWidth int) []authPart {
 			parts = append(parts, authClipPart(statusTextStyle.
 				Width(innerWidth).
 				Padding(0, 1).
-				Render("Declined or browser didn't connect? Enter the code from the page:")))
+				Render("被拒绝或浏览器未连接？请输入页面上的代码：")))
 			var cur *tea.Cursor
 			if m.codeInput.Focused() {
 				cur = m.codeInput.Cursor()

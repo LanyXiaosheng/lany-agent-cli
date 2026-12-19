@@ -1,8 +1,22 @@
+# 自动更新配置 schema 和 hyper 生成代码。
+#
+# 作用：当 internal/config/** 或 internal/agent/hyper/** 有改动时，
+#       重新生成 schema.json 和 hyper 的 provider.json，检查它们是否
+#       和仓库里提交的一致。
+# 触发：推送到 master 且改动命中上面两个路径，或手动触发。
+#
+# 上游原版会重新生成后自动提交回 main，但那需要 PERSONAL_ACCESS_TOKEN，
+# 本仓库没有这个 secret，所以改成了只校验、不提交：生成结果和提交的
+# 不一致就失败，让你本地重新生成再提交。
+#
+# 注意：hyper 的生成靠 `wget` 拉 https://hyper.charm.land/v1/provider/v3，
+# 需要 runner 有 wget 和出网（ubuntu-latest 两者都有）。上游若改了这份
+# 数据，这里就会失败——那是提醒你同步，不是 bug。
 name: Update files
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths:
       - "internal/config/**"
       - "internal/agent/hyper/**"
@@ -17,16 +31,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: go run . schema > ./schema.json
       - run: go generate ./internal/agent/hyper/...
-      - uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v5
-        with:
-          commit_message: "chore: auto-update files"
-          branch: main
-          commit_user_name: Charm
-          commit_user_email: 124303983+charmcli@users.noreply.github.com
-          commit_author: Charm <124303983+charmcli@users.noreply.github.com>
+      - name: Fail if generated files are stale
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::生成的文件和提交的不一致。请本地运行："
+            echo "  go run . schema > schema.json"
+            echo "  go generate ./internal/agent/hyper/..."
+            echo "然后提交结果。"
+            exit 1
+          fi

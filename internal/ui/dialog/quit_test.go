@@ -28,7 +28,7 @@ func TestQuitKeyboardUnchanged(t *testing.T) {
 // TestQuitWrapsTextToSmallTerminal verifies that the question, subagent
 // warning and hints wrap to a small terminal so the whole dialog, buttons
 // included, stays on screen. Previously the lines rendered at their natural
-// width (54 columns with a subagent warning), pushing "Nope" off-screen.
+// width (54 columns with a subagent warning), pushing "继续使用" off-screen.
 func TestQuitWrapsTextToSmallTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -37,8 +37,8 @@ func TestQuitWrapsTextToSmallTerminal(t *testing.T) {
 		q := NewQuit(&common.Common{Styles: &sty}, 1)
 		lines := drawFits(t, q, sz[0], sz[1])
 		text := strings.Join(lines, "\n")
-		require.Contains(t, text, "Yep!")
-		require.Contains(t, text, "Nope")
+		require.Contains(t, text, "确认退出")
+		require.Contains(t, text, "继续使用")
 		require.NotNil(t, q.compositor, "buttons should be clickable at %dx%d", sz[0], sz[1])
 	}
 }
@@ -121,10 +121,10 @@ func TestQuitShortTerminalKeepsBorder(t *testing.T) {
 			q := NewQuit(newPickerTestCommon(), tc.subagents)
 			lines := drawFits(t, q, 60, h)
 			text := strings.Join(lines, "\n")
-			require.Containsf(t, text, "Nope", "buttons missing at 60x%d:\n%s", h, text)
+			require.Containsf(t, text, "继续使用", "buttons missing at 60x%d:\n%s", h, text)
 			require.NotNilf(t, q.compositor, "buttons not clickable at 60x%d", h)
 			x, y := quitButtonPoint(t, q, 1)
-			require.Containsf(t, lines[y][x-3:], "Nope", "hit region misses the button at 60x%d", h)
+			require.Containsf(t, lines[y][x-3:], "继续使用", "hit region misses the button at 60x%d", h)
 		}
 	}
 }

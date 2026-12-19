@@ -1017,3 +1017,32 @@ func TestPermissionService_PromptGranted(t *testing.T) {
 		require.Zero(t, called)
 	})
 }
+
+func TestPermissionService_ExtraAllowedToolsFromContext(t *testing.T) {
+	service := NewPermissionService("/tmp", nil, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	ctx = WithExtraAllowedTools(ctx, []string{"View", "bash:execute"})
+	allowed, err := service.Request(ctx, CreatePermissionRequest{
+		SessionID: "s", ToolName: "view", Action: "read", Path: "/tmp/x",
+	})
+	require.NoError(t, err)
+	require.True(t, allowed)
+
+	allowed, err = service.Request(ctx, CreatePermissionRequest{
+		SessionID: "s", ToolName: "bash", Action: "execute", Path: "/tmp",
+	})
+	require.NoError(t, err)
+	require.True(t, allowed)
+
+	// Without the context value the same request needs a prompt and is
+	// cancelled by the short deadline instead of auto-approving.
+	plain, plainCancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer plainCancel()
+	allowed, err = service.Request(plain, CreatePermissionRequest{
+		SessionID: "s", ToolName: "view", Action: "read", Path: "/tmp/y",
+	})
+	require.Error(t, err)
+	require.False(t, allowed)
+}

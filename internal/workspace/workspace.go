@@ -141,8 +141,14 @@ type AgentModel struct {
 type Workspace interface {
 	// Sessions
 	CreateSession(ctx context.Context, title string) (session.Session, error)
+	// ForkSession copies the transcript and file history of sourceSessionID
+	// into a new session, leaving the source untouched.
+	ForkSession(ctx context.Context, sourceSessionID, title string) (session.Session, error)
 	GetSession(ctx context.Context, sessionID string) (session.Session, error)
 	ListSessions(ctx context.Context) ([]session.Session, error)
+	// SearchSessions searches visible session titles and message content,
+	// returning matching session IDs with an optional content snippet.
+	SearchSessions(ctx context.Context, query string) ([]proto.SessionSearchHit, error)
 	SaveSession(ctx context.Context, sess session.Session) (session.Session, error)
 	DeleteSession(ctx context.Context, sessionID string) error
 	CreateAgentToolSessionID(messageID, toolCallID string) string
@@ -186,6 +192,9 @@ type Workspace interface {
 	AgentReadyErr() error
 	AgentQueuedPrompts(sessionID string) int
 	AgentQueuedPromptsList(sessionID string) []string
+	// AgentRemoveQueuedPrompt removes the index-th visible queued prompt,
+	// returning its text when found.
+	AgentRemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	// AgentRunningBackgroundJobs reports how many background shells the
 	// agent has running for the session's tree.
 	AgentRunningBackgroundJobs(sessionID string) int

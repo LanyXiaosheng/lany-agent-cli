@@ -461,7 +461,7 @@ func (d *ModeMenu) optionLines(m Mode, w int, withDesc bool) []string {
 	note := t.DefaultTag
 	show := m == d.def && m != ModeNormal
 	if m == ModeSysadmin && d.confirmSysadmin {
-		note = note.UnsetString().Foreground(d.accent(m)).SetString("(again to confirm)")
+		note = note.UnsetString().Foreground(d.accent(m)).SetString("（再按一次确认）")
 		show = true
 	}
 	title := m.title()

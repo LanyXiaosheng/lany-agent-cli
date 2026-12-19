@@ -1,3 +1,11 @@
+# 依赖自动升级。
+#
+# 作用：每月一次检查两类依赖有没有新版本，有就自动开 PR。
+#   - gomod：Go 模块（go.mod / go.sum）。同类升级会合并成一个 PR，
+#     避免一次开几十个。
+#   - github-actions：workflows 里用到的 action 版本。
+# 注意：bubbletea v2 和 lipgloss v2 的 v2.0.0-beta1 被排除，
+#       因为项目要的是稳定版，升级到 beta 会编译不过。
 version: 2
 
 updates:

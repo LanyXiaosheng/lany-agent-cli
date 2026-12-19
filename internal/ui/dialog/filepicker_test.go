@@ -190,7 +190,7 @@ func TestFilePickerEmptyDirectoryPadded(t *testing.T) {
 	t.Parallel()
 	fp, _ := NewFilePicker(newPickerTestCommon())
 	lines := drawFits(t, fp, 100, 30)
-	require.Contains(t, strings.Join(lines, "\n"), "│  Empty directory")
+	require.Contains(t, strings.Join(lines, "\n"), "│  空目录")
 }
 
 // writeTestPNGs writes n small PNGs into a new temporary directory.

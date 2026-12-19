@@ -44,15 +44,35 @@ ln -sf "$(pwd)/lany-agent-cli" ~/.local/bin/lany
 ### 常用交互操作
 - **直接输入需求**：按 `Enter` 发送，按 `Ctrl+J` 或 `Shift+Enter` 换行。
 - **引用项目文件**：在输入框打 `@` 呼出文件模糊搜索，选中即可把文件作为上下文附件。
-- **呼出快捷命令**：在输入框打 `/` 或按 `Ctrl+P` 打开命令面板（支持中文与英文别名混合搜索，如搜 `主题` 或 `themes`、`压缩` 或 `compact`）。
+- **呼出斜杠命令**：在输入框行首打 `/` 呼出内联补全，按「命令 / 技能」分组展示内置命令与可用 Skills，继续输入可模糊过滤；上下键选择、`Enter` 插入到输入框，再按 `Enter` 发送执行。按 `Ctrl+P` 可打开完整命令面板（支持 Tab 切换「系统 / 用户 / MCP」）。
 - **粘贴图片 / 截屏**：按 `Ctrl+V` 直接粘贴剪贴板图片（需当前模型支持视觉能力），或 `Ctrl+F` 打开文件选择器。
 - **终端内直接执行 Shell**：在输入框以 `!` 开头（如 `!git status`）可直接运行本地命令并把输出纳入当前会话上下文。
+
+### 内置斜杠命令
+
+| 命令 | 别名 | 作用 |
+| :--- | :--- | :--- |
+| `/clear` | `/new` | 新建会话，清空当前对话（等价于 `Ctrl+N`） |
+| `/compact [说明]` | `/summarize` `/compress` | 压缩当前会话上下文；可选说明会作为压缩指令 |
+| `/context` | — | 只读弹窗查看当前模型、上下文窗口、Token 用量、费用与推理强度 |
+| `/usage` | — | 只读弹窗查看会话 Token / 费用与提供商配额（支持配额接口时自动刷新） |
+| `/model` | `/models` | 打开模型切换面板（等价于 `Ctrl+L`） |
+| `/effort [级别]` | `/reasoning` `/thinking` | 打开推理强度面板，或直接 `/effort high` 设定级别；仅支持思考开关的模型可 `/effort on` / `off` 或直接切换 |
+| `/plan` | — | 切换到计划（Plan）模式 |
+| `/mode` | `/modes` | 打开工作模式菜单（标准 / 计划 / YOLO / 超管） |
+| `/sessions` | `/session` | 切换、重命名或删除历史会话（等价于 `Ctrl+S`） |
+| `/mcp` | `/mcps` | 管理 MCP 服务开关 |
+| `/skills` | — | 管理 Skills 开关 |
+| `/theme` | `/themes` | 打开主题配色面板 |
+
+> 同名时 **Skill / 自定义命令优先于内置斜杠命令**，冲突的内置命令不会出现在补全列表里。未匹配到任何 Skill、自定义命令或内置命令的 `/xxx` 文本会按普通消息发给模型。
 
 ### 快捷键速查表
 
 | 快捷键 | 功能 |
 | :--- | :--- |
-| `Ctrl+P` / `/` | 打开命令面板（支持 Tab 切换「系统 / 用户 / MCP」） |
+| `Ctrl+P` | 打开完整命令面板（支持 Tab 切换「系统 / 用户 / MCP」） |
+| `/` | 在输入框行首打开内联斜杠补全（内置命令 + Skills，分组展示） |
 | `Ctrl+L` | 切换主力模型 / 轻量模型 |
 | `Ctrl+S` | 切换、重命名或删除历史会话 |
 | `Ctrl+N` | 新建会话（等价于 `/clear`） |
@@ -199,8 +219,10 @@ user-invocable: true
 3. 按「严重 / 建议 / 亮点」分级给出带行号的修复方案。
 ```
 
-- 加上 `user-invocable: true` 后，按 `Ctrl+P` → `Tab` 切到「用户」标签页，即可直接以 `user:code-review`（或项目级 `project:code-review`）手动触发。
+- Skill 默认即可被用户调用：在输入框行首直接输入 `/code-review 可选参数` 发送，或输入 `/` 从补全弹窗的「技能」分组选择；按 `Ctrl+P` → `Tab` 切到「用户」标签页，也可以 `user:code-review`（或项目级 `project:code-review`）手动触发。不希望用户调用时写 `user-invocable: false`（该 Skill 也不会出现在 `/` 补全或按斜杠名解析）。
+- 正文里的 `$ARGUMENTS` 会替换为 `/code-review` 后面的参数；没有该占位符时参数会附加在 Skill 正文末尾。
 - 如果只希望你手动触发、不希望模型自动调用，可追加 `disable-model-invocation: true`。
+- `description` 尽量在前 200 字内写清触发词——注入模型提示词时描述超过 200 字符会被截断。
 
 ### 5.4 在界面中开关 / 禁用 Skills
 - **界面开关**：按 `Ctrl+P` → 搜索「管理 Skills」（`skills`），按空格临时勾选启用或停用当前仓库的 Skill。
@@ -292,11 +314,19 @@ mcp add fetch --command uvx --args mcp-server-fetch --timeout 20
 把常用提示词写成 Markdown 文件，放进以下任意目录即可自动成为斜杠命令：
 - **全局命令**：`~/.config/lany/commands/*.md`（调用名 `user:<文件名>`）
 - **项目命令**：`.lany/commands/*.md`（调用名 `project:<文件名>`）
+- **Claude Code 兼容**：`~/.claude/commands/*.md` 与项目 `.claude/commands/*.md` 也会被读取（同名时 lany 目录优先）
 
-支持用 `$大写变量名` 定义交互式入参！例如创建 `~/.config/lany/commands/fix-bug.md`：
+在输入框行首直接输入 `/fix-bug 登录页报错` 发送，或输入 `/` 从补全弹窗的「技能」分组选择即可内联调用；也可以在 `Ctrl+P` → `Tab`「用户」里选择，按弹窗提示填参数。自定义命令与 Skills 同名时，优先于内置斜杠命令（例如自建 `/theme` 命令会覆盖内置主题面板）。
+
+支持 Claude Code 风格 YAML frontmatter（可选）：
 
 ```markdown
-请排查并修复以下问题：$ISSUE
+---
+description: 排查并修复一个 bug
+argument-hint: "<issue> [scope]"
+allowed-tools: Read, Edit, Bash
+---
+请排查并修复以下问题：$ARGUMENTS
 
 要求：
 1. 先复现问题并定位根因；
@@ -304,7 +334,9 @@ mcp add fetch --command uvx --args mcp-server-fetch --timeout 20
 3. 补充单元测试并运行验证。
 ```
 
-按 `Ctrl+P` → `Tab` 切到「用户」→ 选择 `user:fix-bug`，会弹出参数输入框填完 `$ISSUE` 后自动发给模型。
+- `$ARGUMENTS` 替换为全部参数；`$1`…`$9` 和 `$ISSUE` 这类大写变量按空格分词依次替换（同一变量出现多次用同一个值）；正文没有占位符时参数追加在末尾。
+- frontmatter 的 `description` 与 `argument-hint` 会显示在 `/` 补全弹窗中。
+- `$大写变量名` 也兼容原有交互式入参：按 `Ctrl+P` → `Tab` 切到「用户」→ 选择 `user:fix-bug`，会弹出参数输入框填完后自动发给模型。
 
 ---
 

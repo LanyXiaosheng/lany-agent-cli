@@ -110,7 +110,14 @@ func testEnv(t *testing.T) fakeEnv {
 // testConfigStore is the minimal store a sessionAgent needs; production always
 // gets a real one.
 func testConfigStore() *config.ConfigStore {
-	return config.NewTestStore(&config.Config{Options: &config.Options{}, Providers: csync.NewMap[string, config.ProviderConfig]()})
+	return testConfigStoreWithOptions(&config.Options{})
+}
+
+func testConfigStoreWithOptions(opts *config.Options) *config.ConfigStore {
+	if opts == nil {
+		opts = &config.Options{}
+	}
+	return config.NewTestStore(&config.Config{Options: opts, Providers: csync.NewMap[string, config.ProviderConfig]()})
 }
 
 func testSessionAgent(env fakeEnv, large, small fantasy.LanguageModel, systemPrompt string, tools ...fantasy.AgentTool) SessionAgent {
@@ -179,7 +186,7 @@ func coderAgent(r *vcr.Recorder, env fakeEnv, large, small fantasy.LanguageModel
 
 	// Clear some fields to avoid issues with VCR cassette matching.
 	cfg.Config().Options.SkillsPaths = nil
-	cfg.Config().Options.DisabledSkills = []string{"crush-config"}
+	cfg.Config().Options.DisabledSkills = []string{"lany-config"}
 	cfg.Config().Options.ContextPaths = nil
 	cfg.Config().Options.GlobalContextPaths = nil
 	cfg.Config().LSP = nil

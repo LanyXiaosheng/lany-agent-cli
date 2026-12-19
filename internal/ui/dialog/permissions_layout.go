@@ -171,7 +171,7 @@ func (p *Permissions) renderHeader(contentWidth int) string {
 	// The dialog frame already pads the content, so drop the title's
 	// own horizontal padding to line it up with the body and help.
 	titleStyle := t.Dialog.Title.PaddingLeft(0).PaddingRight(0)
-	title := common.DialogTitle(t, "Permission Required", contentWidth-titleStyle.GetHorizontalFrameSize(), t.Dialog.TitleGradFromColor, t.Dialog.TitleGradToColor)
+	title := common.DialogTitle(t, "权限请求", contentWidth-titleStyle.GetHorizontalFrameSize(), t.Dialog.TitleGradFromColor, t.Dialog.TitleGradToColor)
 	title = titleStyle.Render(title)
 
 	lines := []string{title}
@@ -185,7 +185,7 @@ func (p *Permissions) renderHeader(contentWidth int) string {
 		warning := lipgloss.NewStyle().
 			Foreground(t.Status.WarnIndicator.GetBackground()).
 			Width(contentWidth).
-			Render(ansi.Wordwrap("⚠ Potentially dangerous: "+p.permission.Danger, contentWidth, ""))
+			Render(ansi.Wordwrap("⚠ 潜在危险："+p.permission.Danger, contentWidth, ""))
 		lines = append(lines, "", warning)
 	}
 
@@ -202,31 +202,31 @@ func (p *Permissions) renderHeader(contentWidth int) string {
 		tools.DownloadToolName, tools.LSToolName:
 		// These tools show their own File/Directory line below.
 	default:
-		lines = append(lines, p.renderKeyValue("Path", fsext.PrettyPath(p.permission.Path), contentWidth))
+		lines = append(lines, p.renderKeyValue("路径", fsext.PrettyPath(p.permission.Path), contentWidth))
 	}
 
 	// Add tool-specific header info.
 	switch p.permission.ToolName {
 	case tools.BashToolName:
 		if params, ok := p.permission.Params.(tools.BashPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("Desc", params.Description, contentWidth))
+			lines = append(lines, p.renderKeyValue("说明", params.Description, contentWidth))
 		}
 	case tools.TerminalToolName:
 		if params, ok := p.permission.Params.(tools.TerminalPermissionsParams); ok {
-			mode := "interactive terminal (you will drive the command)"
+			mode := "交互式终端（由你操作命令）"
 			switch p.permission.Action {
 			case "write":
-				mode = "typing into a running interactive terminal"
+				mode = "向运行中的交互式终端输入"
 			case "take":
-				mode = "handing your terminal to the agent: it gets the keyboard, you watch (" + TerminalHandKey + " takes it back)"
+				mode = "把终端交给智能体：它获得键盘，你旁观（" + TerminalHandKey + " 收回）"
 			}
-			lines = append(lines, p.renderKeyValue("Desc", params.Description, contentWidth))
-			lines = append(lines, p.renderKeyValue("Mode", mode, contentWidth))
+			lines = append(lines, p.renderKeyValue("说明", params.Description, contentWidth))
+			lines = append(lines, p.renderKeyValue("模式", mode, contentWidth))
 		}
 	case tools.DownloadToolName:
 		if params, ok := p.permission.Params.(tools.DownloadPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("URL", params.URL, contentWidth))
-			lines = append(lines, p.renderKeyValue("File", fsext.PrettyPath(params.FilePath), contentWidth))
+			lines = append(lines, p.renderKeyValue("链接", params.URL, contentWidth))
+			lines = append(lines, p.renderKeyValue("文件", fsext.PrettyPath(params.FilePath), contentWidth))
 		}
 	case tools.EditToolName, tools.WriteToolName, tools.MultiEditToolName, tools.ViewToolName, tools.ReplaceSymbolToolName:
 		var filePath string
@@ -243,11 +243,11 @@ func (p *Permissions) renderHeader(contentWidth int) string {
 			filePath = params.FilePath
 		}
 		if filePath != "" {
-			lines = append(lines, p.renderKeyValue("File", fsext.PrettyPath(filePath), contentWidth))
+			lines = append(lines, p.renderKeyValue("文件", fsext.PrettyPath(filePath), contentWidth))
 		}
 	case tools.LSToolName:
 		if params, ok := p.permission.Params.(tools.LSPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("Directory", fsext.PrettyPath(params.Path), contentWidth))
+			lines = append(lines, p.renderKeyValue("目录", fsext.PrettyPath(params.Path), contentWidth))
 		}
 	}
 
@@ -272,7 +272,7 @@ func (p *Permissions) renderToolName(width int) string {
 		toolName = fmt.Sprintf("%s %s %s", prettyName(parts.Server), styles.ArrowRightIcon, prettyName(parts.Tool))
 	}
 
-	return p.renderKeyValue("Tool", toolName, width)
+	return p.renderKeyValue("工具", toolName, width)
 }
 
 // prettyName converts snake_case or kebab-case to Title Case.

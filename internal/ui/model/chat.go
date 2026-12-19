@@ -917,6 +917,18 @@ func (m *Chat) RemoveStaleToolCalls(messageID string, keep []message.ToolCall) {
 	}
 }
 
+// RevealMessage selects and scrolls to the message item with the given ID.
+// It reports whether the item exists in the current chat list.
+func (m *Chat) RevealMessage(id string) bool {
+	idx, ok := m.idInxMap[id]
+	if !ok || idx < 0 || idx >= m.list.Len() {
+		return false
+	}
+	m.SetSelected(idx)
+	m.ScrollToSelected()
+	return true
+}
+
 // MessageItem returns the message item with the given ID, or nil if not found.
 func (m *Chat) MessageItem(id string) chat.MessageItem {
 	idx, ok := m.idInxMap[id]

@@ -12,8 +12,11 @@ import (
 )
 
 const (
-	githubApiUrl = "https://api.github.com/repos/charmbracelet/crush/releases/latest"
-	userAgent    = "crush/1.0"
+	// githubApiUrl points at the LANY fork's releases, not upstream Crush:
+	// checking upstream reported every LANY release as outdated and
+	// advertised a version this binary could never become.
+	githubApiUrl = "https://api.github.com/repos/LanyXiaosheng/lany-agent-cli/releases/latest"
+	userAgent    = "lany-agent-cli/1.0"
 )
 
 // Default is the default [Client].
@@ -56,26 +59,35 @@ func (i Info) Available() bool {
 
 // Check checks if a new version is available.
 func Check(ctx context.Context, current string, client Client) (Info, error) {
-	info := Info{
-		Current: current,
-		Latest:  current,
-	}
-
 	release, err := client.Latest(ctx)
 	if err != nil {
-		return info, fmt.Errorf("failed to fetch latest release: %w", err)
+		return Info{Current: current, Latest: current}, fmt.Errorf("failed to fetch latest release: %w", err)
 	}
+	return InfoFromRelease(current, release), nil
+}
 
-	info.Latest = strings.TrimPrefix(release.TagName, "v")
-	info.Current = strings.TrimPrefix(info.Current, "v")
-	info.URL = release.HTMLURL
-	return info, nil
+// InfoFromRelease derives update info from release metadata.
+func InfoFromRelease(current string, release *Release) Info {
+	info := Info{
+		Current: strings.TrimPrefix(current, "v"),
+		Latest:  strings.TrimPrefix(release.TagName, "v"),
+		URL:     release.HTMLURL,
+	}
+	return info
 }
 
 // Release represents a GitHub release.
 type Release struct {
-	TagName string `json:"tag_name"`
-	HTMLURL string `json:"html_url"`
+	TagName string  `json:"tag_name"`
+	HTMLURL string  `json:"html_url"`
+	Assets  []Asset `json:"assets"`
+}
+
+// Asset is one downloadable file attached to a release.
+type Asset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Size               int64  `json:"size"`
 }
 
 // Client is a client that can get the latest release.

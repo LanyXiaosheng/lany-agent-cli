@@ -66,7 +66,7 @@ func TestSSHHostKeyConfirm(t *testing.T) {
 	require.NotContains(t, out, "New Host.")
 	require.Contains(t, out, "beef (100.64.0.3)")
 	require.Contains(t, out, "SHA256:Kx3nZ0h1nqk8m3QYV9Z5Qk2b0dF7Yw3sXo4n0eJt6aE")
-	require.Contains(t, out, "esc cancel")
+	require.Contains(t, out, "esc 取消")
 	require.NotContains(t, out, "Press enter")
 }
 

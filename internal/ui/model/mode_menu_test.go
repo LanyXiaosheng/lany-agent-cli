@@ -156,15 +156,15 @@ func TestModeBadgeOpensModeMenu(t *testing.T) {
 	require.True(t, u.dialog.ContainsDialog(dialog.ModeMenuID))
 	v := u.View()
 	require.Equal(t, tea.MouseModeAllMotion, v.MouseMode, "the menu follows the pointer")
-	require.Contains(t, ansi.Strip(v.Content), "▲ NORMAL", "the badge points at its open menu")
-	require.Contains(t, ansi.Strip(v.Content), "1-4 pick", "the status bar shows the menu's keys")
+	require.Contains(t, ansi.Strip(v.Content), "▲ 标准", "the badge points at its open menu")
+	require.Contains(t, ansi.Strip(v.Content), "1-4 快选", "the status bar shows the menu's keys")
 
 	u.Update(tea.MouseReleaseMsg(tea.Mouse{X: badge.Min.X, Y: badge.Min.Y, Button: tea.MouseLeft}))
 	require.True(t, u.dialog.ContainsDialog(dialog.ModeMenuID), "a click on the badge leaves the menu open")
 
 	u.Update(tea.MouseClickMsg(tea.Mouse{X: badge.Min.X, Y: badge.Min.Y, Button: tea.MouseLeft}))
 	require.False(t, u.dialog.ContainsDialog(dialog.ModeMenuID), "clicking the badge again closes the menu")
-	require.Contains(t, ansi.Strip(u.View().Content), "▼ NORMAL")
+	require.Contains(t, ansi.Strip(u.View().Content), "▼ 标准")
 }
 
 // Pressing the badge, dragging onto a mode and letting go picks the mode,
@@ -175,7 +175,7 @@ func TestModeMenuDragToPickThroughUpdate(t *testing.T) {
 	badge := u.status.badgeArea
 
 	u.Update(tea.MouseClickMsg(tea.Mouse{X: badge.Min.X, Y: badge.Min.Y, Button: tea.MouseLeft}))
-	x, y := screenPos(t, u.View(), "YOLO MODE")
+	x, y := screenPos(t, u.View(), "YOLO模式")
 	u.Update(tea.MouseMotionMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 	u.Update(tea.MouseReleaseMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 
@@ -250,8 +250,8 @@ func TestModeMenuTagsTheConfiguredDefault(t *testing.T) {
 	t.Parallel()
 	u, _ := newDefaultModeTestUI(t, config.DefaultModeSysadmin)
 	u.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
-	_, y := screenPos(t, u.View(), "(default)")
-	_, sysadminY := screenPos(t, u.View(), "SYSADMIN MODE")
+	_, y := screenPos(t, u.View(), "(默认)")
+	_, sysadminY := screenPos(t, u.View(), "超管模式")
 	require.Equal(t, sysadminY, y)
 }
 
@@ -267,10 +267,10 @@ func TestSetDefaultModeThroughUpdate(t *testing.T) {
 	require.Equal(t, []string{fmt.Sprintf("%v options.default_mode=yolo", config.ScopeGlobal)}, ws.writes)
 	require.True(t, u.dialog.ContainsDialog(dialog.ModeMenuID), "the menu stays open")
 	require.Equal(t, dialog.ModeNormal, u.currentMode(), "setting the default does not switch modes")
-	_, y := screenPos(t, u.View(), "(default)")
-	_, yoloY := screenPos(t, u.View(), "YOLO MODE")
+	_, y := screenPos(t, u.View(), "(默认)")
+	_, yoloY := screenPos(t, u.View(), "YOLO模式")
 	require.Equal(t, yoloY, y, "the tag moves to the new default")
-	require.Contains(t, findInfo(t, cmd).Msg, "starts in YOLO mode")
+	require.Contains(t, findInfo(t, cmd).Msg, "默认以「YOLO模式」启动")
 }
 
 func TestSetDefaultModeOverriddenByProject(t *testing.T) {
@@ -280,7 +280,7 @@ func TestSetDefaultModeOverriddenByProject(t *testing.T) {
 
 	info := u.setDefaultMode(dialog.ModeYolo)().(util.InfoMsg)
 	require.Equal(t, util.InfoTypeWarn, info.Type)
-	require.Contains(t, info.Msg, "Plan mode")
+	require.Contains(t, info.Msg, "规划模式")
 	require.Equal(t, dialog.ModePlan, u.defaultMode())
 }
 
@@ -321,12 +321,12 @@ func TestSetDefaultModeByShiftClick(t *testing.T) {
 	t.Parallel()
 	u, ws := newDefaultModeTestUI(t, "")
 	u.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
-	x, y := screenPos(t, u.View(), "SYSADMIN MODE")
+	x, y := screenPos(t, u.View(), "超管模式")
 
 	click := tea.MouseClickMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModShift})
 	u.Update(click)
 	require.Empty(t, ws.writes, "Sysadmin waits for a second request")
-	require.Contains(t, ansi.Strip(u.View().Content), "(again to confirm)")
+	require.Contains(t, ansi.Strip(u.View().Content), "（再按一次确认）")
 	u.Update(click)
 	require.Empty(t, ws.writes, "a habitual double-click does not confirm it")
 	u.lastActivation = clickActivation{}
@@ -342,7 +342,7 @@ func TestSetDefaultModeByRightClick(t *testing.T) {
 	t.Parallel()
 	u, ws := newDefaultModeTestUI(t, "")
 	u.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
-	x, y := screenPos(t, u.View(), "PLAN MODE")
+	x, y := screenPos(t, u.View(), "规划模式")
 
 	u.Update(tea.MouseClickMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseRight}))
 	require.Equal(t, config.DefaultModePlan, ws.cfg.Options.DefaultMode)

@@ -38,7 +38,10 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-const defaultCatwalkURL = "https://catwalk.charm.land"
+const (
+	defaultCatwalkURL = "https://catwalk.charm.land"
+	legacyAppName     = "crush"
+)
 
 // legacyProviderTypes maps provider type values from the catwalk v2
 // schema onto the v3 endpoint types that describe the same API format, so
@@ -695,7 +698,7 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 
 	// Auto-detect locally running Magpie (127.0.0.1:3425) and CC-Switch
 	// (127.0.0.1:15721) gateways unless already configured or disabled.
-	injectLocalGatewayProviders(c, knownProviderNames, env)
+	injectLocalGatewayProviders(ctx, c, knownProviderNames, env)
 
 	discovered := store.resolveDiscoveredModels(ctx, discoveryJobs(c, knownProviderNames), resolver)
 
@@ -1277,6 +1280,32 @@ func applySelection(cfg *Config, def, sel SelectedModel) (SelectedModel, bool) {
 	return out, false
 }
 
+// configAppName chooses the on-disk name for a path derived from an env var:
+// an explicit LANY_* override keeps the Lany namespace, while a legacy
+// CRUSH_* override without a LANY_* counterpart keeps the Crush-compatible
+// namespace.
+func configAppName(primaryEnv, legacyEnv string) string {
+	if os.Getenv(primaryEnv) != "" {
+		return appName
+	}
+	if os.Getenv(legacyEnv) != "" {
+		return legacyAppName
+	}
+	return appName
+}
+
+// systemConfigPaths returns the system-wide config path for the active
+// namespace. Windows has none.
+func systemConfigPaths() []string {
+	if systemConfigPath == "" {
+		return nil
+	}
+	if configAppName("LANY_GLOBAL_CONFIG", "CRUSH_GLOBAL_CONFIG") == legacyAppName && legacySystemConfigPath != "" {
+		return []string{legacySystemConfigPath}
+	}
+	return []string{systemConfigPath}
+}
+
 // lookupConfigs searches config files starting at cwd and walking up
 // through the current project. The upward walk stops at the git
 // working tree root when one can be detected, otherwise at cwd itself,
@@ -1294,22 +1323,26 @@ func lookupConfigs(cwd string) []string {
 	// config directory contributes a crushrc; the data directory is writable
 	// machine state and must never be executed as Bash. Missing files are
 	// skipped when loaded.
-	configPaths := []string{
-		systemConfigPath,
+	configPaths := append(systemConfigPaths(),
 		GlobalConfig(),
 		shellConfigSibling(GlobalConfig()),
 		GlobalConfigData(),
-	}
+	)
 
 	// Ordered high-to-low priority within a directory. LookupBounded returns
 	// matches in this order, and the later reverse + merge make the earliest
-	// listed name win on conflict. So: .crushrc beats crushrc, both beat the
-	// JSON configs, and .crush.json beats crush.json.
+	// listed name win on conflict. Lany configs all outrank legacy Crush
+	// configs: .lanyrc beats lanyrc, both beat the Lany JSON configs, and
+	// those beat the Crush-compatible rc and JSON names.
 	configNames := []string{
 		"." + appName + "rc",
 		appName + "rc",
 		"." + appName + ".json",
 		appName + ".json",
+		".crushrc",
+		"crushrc",
+		".crush.json",
+		"crush.json",
 	}
 
 	foundConfigs, err := fsext.LookupBounded(cwd, ProjectBoundary(cwd), configNames...)
@@ -1346,11 +1379,14 @@ func lookupPlugins(cwd string) []string {
 }
 
 // isShellConfig reports whether a config path is executed as Bash rather
-// than parsed as JSON: a crushrc, the hidden .crushrc, or a plugin script.
+// than parsed as JSON: a lanyrc or legacy crushrc (including hidden variants)
+// or a plugin script.
 func isShellConfig(path string) bool {
 	base := filepath.Base(path)
 	return base == appName+"rc" ||
 		base == "."+appName+"rc" ||
+		base == "crushrc" ||
+		base == ".crushrc" ||
 		strings.HasSuffix(base, ".sh")
 }
 
@@ -1643,8 +1679,9 @@ func IsClean() bool {
 
 // GlobalConfig returns the global configuration file path for the application.
 func GlobalConfig() string {
-	if lanyGlobal := cmp.Or(os.Getenv("LANY_GLOBAL_CONFIG"), os.Getenv("CRUSH_GLOBAL_CONFIG")); lanyGlobal != "" {
-		return filepath.Join(lanyGlobal, fmt.Sprintf("%s.json", appName))
+	if dir := cmp.Or(os.Getenv("LANY_GLOBAL_CONFIG"), os.Getenv("CRUSH_GLOBAL_CONFIG")); dir != "" {
+		name := configAppName("LANY_GLOBAL_CONFIG", "CRUSH_GLOBAL_CONFIG")
+		return filepath.Join(dir, fmt.Sprintf("%s.json", name))
 	}
 	return filepath.Join(home.Config(), appName, fmt.Sprintf("%s.json", appName))
 }
@@ -1653,7 +1690,11 @@ func GlobalConfig() string {
 // crush.json path (same directory). Used so global config locations pick up a
 // shell config, not just JSON.
 func shellConfigSibling(jsonPath string) string {
-	return filepath.Join(filepath.Dir(jsonPath), appName+"rc")
+	rcName := appName + "rc"
+	if strings.HasSuffix(filepath.Base(jsonPath), legacyAppName+".json") {
+		rcName = legacyAppName + "rc"
+	}
+	return filepath.Join(filepath.Dir(jsonPath), rcName)
 }
 
 // GlobalCacheDir returns the path to the global cache directory for the
@@ -1683,8 +1724,9 @@ func ProjectConfigs(cwd string) []string {
 // GlobalConfigData returns the path to the main data directory for the application.
 // this config is used when the app overrides configurations instead of updating the global config.
 func GlobalConfigData() string {
-	if lanyData := cmp.Or(os.Getenv("LANY_GLOBAL_DATA"), os.Getenv("CRUSH_GLOBAL_DATA")); lanyData != "" {
-		return filepath.Join(lanyData, fmt.Sprintf("%s.json", appName))
+	if dir := cmp.Or(os.Getenv("LANY_GLOBAL_DATA"), os.Getenv("CRUSH_GLOBAL_DATA")); dir != "" {
+		name := configAppName("LANY_GLOBAL_DATA", "CRUSH_GLOBAL_DATA")
+		return filepath.Join(dir, fmt.Sprintf("%s.json", name))
 	}
 	if xdgDataHome := os.Getenv("XDG_DATA_HOME"); xdgDataHome != "" {
 		return filepath.Join(xdgDataHome, appName, fmt.Sprintf("%s.json", appName))

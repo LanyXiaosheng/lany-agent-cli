@@ -326,7 +326,7 @@ func TestChoiceHeightCountsWrappedLabels(t *testing.T) {
 		lines := strings.Split(out, "\n")
 		require.Containsf(t, lines[0], "Which database", "%s: question scrolled off:\n%s", name, out)
 		require.NotContainsf(t, out, "│", "%s: spurious scrollbar:\n%s", name, out)
-		require.Containsf(t, out, "Something else?", "%s:\n%s", name, out)
+		require.Containsf(t, out, "其他答案？", "%s:\n%s", name, out)
 	}
 }
 

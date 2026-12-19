@@ -43,7 +43,7 @@ func TestQuitMousePaintsButtonsAtHitRegions(t *testing.T) {
 
 	// The layer bounds are where the buttons are actually painted, so the
 	// labels must be visible inside them.
-	for i, label := range []string{"Yep!", "Nope"} {
+	for i, label := range []string{"确认退出", "继续使用"} {
 		layer := q.compositor.GetLayer(fmt.Sprintf("btn_%d", i))
 		var got string
 		for x := layer.GetX(); x < layer.GetX()+layer.Width(); x++ {
@@ -122,23 +122,32 @@ func screenText(scr uv.ScreenBuffer) string {
 	return strings.Join(rows, "\n")
 }
 
-func TestQuitMouseButtonsRenderInlineWhenTheyDontFit(t *testing.T) {
+func TestQuitMouseButtonsStackWhenTheyDontFitSideBySide(t *testing.T) {
 	t.Parallel()
 
 	q := newTestQuit()
-	// The text wraps to the area, but the button row plus the border needs
-	// 23 columns, so at 20 the dialog cannot fit.
+	// The two labels side by side need more than 20 columns, so the
+	// buttons stack instead of leaving the dialog.
 	scr := uv.NewScreenBuffer(20, 20)
 	q.Draw(scr, image.Rect(0, 0, 20, 20))
 
-	// The dialog does not fit, so the buttons fall back to inline
-	// rendering: they stay visible, but are not clickable.
-	require.Nil(t, q.compositor)
+	require.NotNil(t, q.compositor, "stacked buttons stay clickable")
 	text := screenText(scr)
-	require.Contains(t, text, "Yep!")
-	require.Contains(t, text, "Nope")
-	require.Nil(t, q.HandleMsg(tea.MouseClickMsg(tea.Mouse{X: 1, Y: 1, Button: tea.MouseLeft})))
-	require.True(t, q.selectedNo)
+	require.Contains(t, text, "确认退出")
+	require.Contains(t, text, "继续使用")
+
+	// Both labels are visible, one per row.
+	first, second := q.compositor.GetLayer("btn_0"), q.compositor.GetLayer("btn_1")
+	require.NotNil(t, first)
+	require.NotNil(t, second)
+	require.Equal(t, first.GetX(), second.GetX())
+	require.Greater(t, second.GetY(), first.GetY())
+
+	// Clicking the unselected first button selects it.
+	require.Nil(t, q.HandleMsg(tea.MouseClickMsg(tea.Mouse{
+		X: first.GetX() + 1, Y: first.GetY(), Button: tea.MouseLeft,
+	})))
+	require.False(t, q.selectedNo)
 }
 
 // TestQuitMouseButtonsAlignWithCenteredRow guards the layer positions: the
@@ -170,8 +179,8 @@ func TestQuitMouseButtonsAlignWithCenteredRow(t *testing.T) {
 	// Rebuild the row the way Draw does to learn where the centering puts
 	// it, then require the layers to sit there.
 	buttons := common.ButtonGroup(q.com.Styles, []common.ButtonOpts{
-		{Text: "Yep!", Selected: true, Padding: 3},
-		{Text: "Nope", Padding: 3},
+		{Text: "确认退出", UnderlineIndex: -1, Selected: true, Padding: 2},
+		{Text: "继续使用", UnderlineIndex: -1, Padding: 2},
 	}, " ")
 	joined := lipgloss.JoinVertical(
 		lipgloss.Center,
@@ -198,14 +207,14 @@ func TestQuitMouseHoverHighlightsButton(t *testing.T) {
 	drawQuit(t, q)
 
 	layer := q.compositor.GetLayer("btn_0")
-	hovered := common.Button(q.com.Styles, common.ButtonOpts{Text: "Yep!", Hovered: true, Padding: 3})
+	hovered := common.Button(q.com.Styles, common.ButtonOpts{Text: "确认退出", UnderlineIndex: -1, Hovered: true, Padding: 2})
 	require.Equal(t, hovered, layer.GetContent())
 
 	// Moving away clears the highlight.
 	require.Nil(t, q.HandleMsg(tea.MouseMotionMsg(tea.Mouse{X: 0, Y: 0})))
 	drawQuit(t, q)
 	layer = q.compositor.GetLayer("btn_0")
-	plain := common.Button(q.com.Styles, common.ButtonOpts{Text: "Yep!", Padding: 3})
+	plain := common.Button(q.com.Styles, common.ButtonOpts{Text: "确认退出", UnderlineIndex: -1, Padding: 2})
 	require.Equal(t, plain, layer.GetContent())
 }
 

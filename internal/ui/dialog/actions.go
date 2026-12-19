@@ -17,7 +17,6 @@ import (
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
-	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/ui/util"
@@ -45,6 +44,18 @@ type ActionSelectModel struct {
 	Model          config.SelectedModel
 	ModelType      config.SelectedModelType
 	ReAuthenticate bool
+}
+
+// ActionSelectHistory loads a prompt from the prompt history dialog into the
+// editor so the user can review or edit it before sending.
+type ActionSelectHistory struct {
+	Prompt string
+}
+
+// ActionCompactSession compacts a session, typically from a context warning
+// dialog offering one-click compaction after a model switch.
+type ActionCompactSession struct {
+	SessionID string
 }
 
 // Messages for commands
@@ -190,12 +201,11 @@ type (
 		Content   string
 		Arguments []commands.Argument
 		Args      map[string]string // Actual argument values
-		Skill     *skills.Skill     // Set when this is a skill command
 	}
-	// ActionAttachSkill is sent when a skill is selected from the commands
-	// dialog to be attached to the conversation as a markdown attachment.
-	ActionAttachSkill struct {
-		ID   string
+	// ActionInsertSkill is sent when a skill is selected from the commands
+	// dialog. The UI inserts "/name " into the editor so the user can add
+	// arguments or a request before sending.
+	ActionInsertSkill struct {
 		Name string
 	}
 	// ActionRunMCPPrompt is a message to run a custom command.

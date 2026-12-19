@@ -79,7 +79,7 @@ func TestToolImageShown(t *testing.T) {
 	for _, line := range lines[img.Y:] {
 		require.Empty(t, strings.TrimSpace(ansi.Strip(ansi.Cut(line, img.X, 120))))
 	}
-	require.Contains(t, ansi.Strip(out), "Loaded Image")
+	require.Contains(t, ansi.Strip(out), "已加载图片")
 }
 
 func TestToolImageHidden(t *testing.T) {
@@ -90,6 +90,6 @@ func TestToolImageHidden(t *testing.T) {
 	out := item.Render(120)
 
 	require.Empty(t, item.(ImageShower).Images(120))
-	require.Contains(t, ansi.Strip(out), "Loaded Image")
+	require.Contains(t, ansi.Strip(out), "已加载图片")
 	require.Less(t, strings.Count(out, "\n"), strings.Count(shown, "\n"))
 }

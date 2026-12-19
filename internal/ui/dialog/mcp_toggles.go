@@ -58,9 +58,9 @@ const (
 // String returns the radio label for the scope.
 func (s MCPToggleScope) String() string {
 	if s == MCPToggleScopeGlobal {
-		return "Global"
+		return "全局"
 	}
-	return "Local"
+	return "本仓库"
 }
 
 // MCPToggles lets the user enable and disable MCP servers, either for
@@ -75,7 +75,7 @@ var _ Dialog = (*MCPToggles)(nil)
 // NewMCPToggles creates a new MCP toggles dialog.
 func NewMCPToggles(com *common.Common, items []MCPToggleItem) *MCPToggles {
 	m := &MCPToggles{items: items}
-	m.init(com, m, "Toggle MCPs", "No MCP servers configured.")
+	m.init(com, m, "MCP 开关", "未配置 MCP 服务器。")
 	return m
 }
 

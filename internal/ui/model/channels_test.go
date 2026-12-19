@@ -105,7 +105,7 @@ func TestChannelsInfo_EmptyShowsNone(t *testing.T) {
 
 	out := ansi.Strip(m.channelsInfo(nil, 40, 10, false))
 	require.Contains(t, out, "Channels")
-	require.Contains(t, out, "None")
+	require.Contains(t, out, "未配置")
 }
 
 // TestChannelList_Truncation covers the "…and N more" overflow behavior and the
@@ -120,9 +120,9 @@ func TestChannelList_Truncation(t *testing.T) {
 		{name: "c", title: "c"},
 	}
 
-	// maxItems=2 with 3 items → one item shown plus a "…and 2 more" line.
+	// maxItems=2 with 3 items → one item shown plus a "…还有 2 项" line.
 	out := ansi.Strip(channelList(styles, items, 80, 2))
-	require.Contains(t, out, "and 2 more")
+	require.Contains(t, out, "还有 2 项")
 
 	// Non-positive budget renders nothing.
 	require.Empty(t, channelList(styles, items, 80, 0))

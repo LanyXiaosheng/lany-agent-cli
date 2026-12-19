@@ -56,7 +56,7 @@ func TestMCPAuthErrorCanSkipToNextServer(t *testing.T) {
 	m := newTestMCPAuth("linear", "notion")
 	m.HandleMsg(ActionMCPAuthErrored{Error: errors.New("oauth: invalid_grant")})
 	out := strings.Join(drawFits(t, m, 100, 30), "\n")
-	require.Contains(t, out, "Authentication failed.")
+	require.Contains(t, out, "认证失败。")
 	require.Contains(t, out, "oauth: invalid_grant")
 	require.Contains(t, out, "s skip")
 	require.Equal(t, CloseKey.Help().Desc, escLabel(m.ShortHelp()))
@@ -166,7 +166,7 @@ func TestMCPAuthShrinksToShortScreen(t *testing.T) {
 			m.state = MCPAuthStateAuthenticating
 			out := strings.Join(drawFits(t, m, w, h), "\n")
 			// The way out always stays; the main action too where both fit.
-			require.Contains(t, out, "esc cancel", "%dx%d", w, h)
+			require.Contains(t, out, "esc 取消", "%dx%d", w, h)
 			if w >= 40 {
 				require.Contains(t, out, "enter open browser", "%dx%d", w, h)
 			}

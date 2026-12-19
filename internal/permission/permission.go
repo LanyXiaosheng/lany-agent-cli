@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -33,6 +34,37 @@ func hookApproved(ctx context.Context, toolCallID string) bool {
 	}
 	v, _ := ctx.Value(hookApprovalKey{}).(string)
 	return v == toolCallID
+}
+
+// extraAllowedToolsKey carries tools pre-approved by an invoked skill's
+// allowed-tools frontmatter for the duration of one turn.
+type extraAllowedToolsKey struct{}
+
+// WithExtraAllowedTools returns a context whose permission checks
+// pre-approve the given tools for the turn; entries may be a tool name
+// ("bash") or tool:action ("bash:execute"), matched case-insensitively.
+func WithExtraAllowedTools(ctx context.Context, tools []string) context.Context {
+	if len(tools) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, extraAllowedToolsKey{}, slices.Clone(tools))
+}
+
+func extraAllowedTools(ctx context.Context) []string {
+	tools, _ := ctx.Value(extraAllowedToolsKey{}).([]string)
+	return tools
+}
+
+// matchToolAllowed reports whether toolName/action matches an allowlist
+// entry, ignoring case so Claude-style capitalized tool names work.
+func matchToolAllowed(list []string, toolName, action string) bool {
+	key := toolName + ":" + action
+	for _, entry := range list {
+		if strings.EqualFold(entry, toolName) || strings.EqualFold(entry, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // promptGrantedKey is the context key for the callback run when a prompt
@@ -168,6 +200,10 @@ type Service interface {
 	InheritAutoApproval(parentSessionID, childSessionID string)
 	SetPermissionMode(mode PermissionMode)
 	PermissionMode() PermissionMode
+	// SetAllowedTools replaces the tools pre-approved by configuration.
+	// The list may hold tool names ("view") or tool:action pairs
+	// ("edit:write"), matched case-sensitively like the config entries.
+	SetAllowedTools(tools []string)
 	SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[PermissionNotification]
 	SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[ModeChangedEvent]
 }
@@ -215,6 +251,7 @@ type permissionService struct {
 	autoApproveSessions   map[string]bool
 	autoApproveSessionsMu sync.RWMutex
 	allowedTools          []string
+	allowedToolsMu        sync.RWMutex
 	observer              PromptObserver
 	mode                  PermissionMode
 	modeMu                sync.RWMutex
@@ -322,7 +359,15 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 
 	// Check if the tool/action combination is in the allowlist
 	commandKey := opts.ToolName + ":" + opts.Action
-	if slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName) {
+	s.allowedToolsMu.RLock()
+	allowedByConfig := slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName)
+	s.allowedToolsMu.RUnlock()
+	if allowedByConfig {
+		return true, nil
+	}
+	// A user-invoked skill may pre-approve its own allowed-tools for this
+	// turn only; the context is built per run by the coordinator.
+	if matchToolAllowed(extraAllowedTools(ctx), opts.ToolName, opts.Action) {
 		return true, nil
 	}
 
@@ -499,6 +544,15 @@ func (s *permissionService) ActiveRequests() []PermissionRequest {
 		}
 	}
 	return active
+}
+
+// SetAllowedTools replaces the configured allowlist. Requests read the
+// list on every check, so a config change applies to the next call without
+// restarting the service.
+func (s *permissionService) SetAllowedTools(tools []string) {
+	s.allowedToolsMu.Lock()
+	s.allowedTools = slices.Clone(tools)
+	s.allowedToolsMu.Unlock()
 }
 
 func (s *permissionService) SetSessionScope(scope SessionScope) {

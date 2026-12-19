@@ -174,7 +174,7 @@ func DefaultKeyMap() KeyMap {
 	)
 	km.Editor.Commands = key.NewBinding(
 		key.WithKeys("/"),
-		key.WithHelp("/", "快捷命令"),
+		key.WithHelp("/", "引用技能"),
 	)
 	km.Editor.AttachmentDeleteMode = key.NewBinding(
 		key.WithKeys("ctrl+r"),

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charlievieth/fastwalk"
@@ -37,17 +38,68 @@ var (
 
 // Skill represents a parsed SKILL.md file.
 type Skill struct {
-	Name                   string            `yaml:"name" json:"name"`
-	Description            string            `yaml:"description" json:"description"`
-	UserInvocable          bool              `yaml:"user-invocable" json:"user_invocable"`
-	DisableModelInvocation bool              `yaml:"disable-model-invocation" json:"disable_model_invocation"`
-	License                string            `yaml:"license,omitempty" json:"license,omitempty"`
-	Compatibility          string            `yaml:"compatibility,omitempty" json:"compatibility,omitempty"`
-	Metadata               map[string]string `yaml:"metadata,omitempty" json:"metadata,omitempty"`
-	Instructions           string            `yaml:"-" json:"instructions"`
-	Path                   string            `yaml:"-" json:"path"`
-	SkillFilePath          string            `yaml:"-" json:"skill_file_path"`
-	Builtin                bool              `yaml:"-" json:"builtin"`
+	Name                   string `yaml:"name" json:"name"`
+	Description            string `yaml:"description" json:"description"`
+	UserInvocable          bool   `yaml:"user-invocable" json:"user_invocable"`
+	DisableModelInvocation bool   `yaml:"disable-model-invocation" json:"disable_model_invocation"`
+	ArgumentHint           string `yaml:"argument-hint,omitempty" json:"argument_hint,omitempty"`
+	// AllowedTools lists tools a user-invoked skill may use without a
+	// permission prompt for the turn that invokes it.
+	AllowedTools  StringList        `yaml:"allowed-tools,omitempty" json:"allowed_tools,omitempty"`
+	License       string            `yaml:"license,omitempty" json:"license,omitempty"`
+	Compatibility string            `yaml:"compatibility,omitempty" json:"compatibility,omitempty"`
+	Metadata      map[string]string `yaml:"metadata,omitempty" json:"metadata,omitempty"`
+	Instructions  string            `yaml:"-" json:"instructions"`
+	Path          string            `yaml:"-" json:"path"`
+	SkillFilePath string            `yaml:"-" json:"skill_file_path"`
+	Builtin       bool              `yaml:"-" json:"builtin"`
+}
+
+// StringList is a YAML string or sequence of strings. It accepts both the
+// Agent Skills comma/space-separated form and a plain YAML list.
+type StringList []string
+
+// UnmarshalYAML accepts a scalar string split on commas/whitespace or a
+// YAML sequence of strings.
+func (l *StringList) UnmarshalYAML(value *yaml.Node) error {
+	var items []string
+	switch value.Kind {
+	case yaml.ScalarNode:
+		var raw string
+		if err := value.Decode(&raw); err != nil {
+			return err
+		}
+		items = strings.FieldsFunc(raw, func(r rune) bool {
+			return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+		})
+	case yaml.SequenceNode:
+		if err := value.Decode(&items); err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	*l = out
+	return nil
+}
+
+// UnmarshalYAML defaults user-invocable to true. Every SKILL.md is a slash
+// command users can invoke directly unless the frontmatter explicitly opts
+// out with "user-invocable: false".
+func (s *Skill) UnmarshalYAML(value *yaml.Node) error {
+	type rawSkill Skill
+	raw := rawSkill{UserInvocable: true}
+	if err := value.Decode(&raw); err != nil {
+		return err
+	}
+	*s = Skill(raw)
+	return nil
 }
 
 // DiscoveryState represents the outcome of discovering a single skill file.
@@ -295,42 +347,94 @@ func DiscoverWithStates(paths []string) ([]*Skill, []*SkillState) {
 	return skills, states
 }
 
+const (
+	// MaxPromptDescriptionRunes caps each skill description injected into
+	// the system prompt. The full description stays available in SKILL.md and
+	// the catalog; only the trigger blurb is shortened.
+	MaxPromptDescriptionRunes = 200
+	// MaxPromptBytes caps the whole <available_skills> block. When the
+	// per-description cap is not enough, descriptions are dropped entirely
+	// and only names and locations remain.
+	MaxPromptBytes = 16 << 10
+)
+
 // ToPromptXML generates XML for injection into the system prompt.
 // Skills with DisableModelInvocation set to true are excluded.
 func ToPromptXML(skills []*Skill) string {
+	return ToPromptXMLBudget(skills, MaxPromptDescriptionRunes, MaxPromptBytes)
+}
+
+// ToPromptXMLBudget is ToPromptXML with explicit limits: descriptions are
+// truncated to maxDescRunes, and if the whole block still exceeds maxBytes
+// descriptions are omitted (the model can still load the skill by name).
+// A non-positive limit disables that cap.
+func ToPromptXMLBudget(skills []*Skill, maxDescRunes, maxBytes int) string {
 	if len(skills) == 0 {
 		return ""
 	}
 
-	var sb strings.Builder
-	sb.WriteString("<available_skills>\n")
-	for _, s := range skills {
-		// Skip skills that have disable-model-invocation set
-		if s.DisableModelInvocation {
-			continue
+	build := func(includeDescriptions bool) string {
+		var sb strings.Builder
+		sb.WriteString("<available_skills>\n")
+		for _, s := range skills {
+			// Skip skills that have disable-model-invocation set.
+			if s.DisableModelInvocation {
+				continue
+			}
+			sb.WriteString("  <skill>\n")
+			fmt.Fprintf(&sb, "    <name>%s</name>\n", escape(s.Name))
+			if includeDescriptions {
+				fmt.Fprintf(&sb, "    <description>%s</description>\n", escape(truncateRunes(s.Description, maxDescRunes)))
+			}
+			fmt.Fprintf(&sb, "    <location>%s</location>\n", escape(s.SkillFilePath))
+			if s.Builtin {
+				sb.WriteString("    <type>builtin</type>\n")
+			}
+			sb.WriteString("  </skill>\n")
 		}
-		sb.WriteString("  <skill>\n")
-		fmt.Fprintf(&sb, "    <name>%s</name>\n", escape(s.Name))
-		fmt.Fprintf(&sb, "    <description>%s</description>\n", escape(s.Description))
-		fmt.Fprintf(&sb, "    <location>%s</location>\n", escape(s.SkillFilePath))
-		if s.Builtin {
-			sb.WriteString("    <type>builtin</type>\n")
-		}
-		sb.WriteString("  </skill>\n")
+		sb.WriteString("</available_skills>")
+		return sb.String()
 	}
-	sb.WriteString("</available_skills>")
-	return sb.String()
+
+	xml := build(true)
+	if maxBytes <= 0 || len(xml) <= maxBytes {
+		return xml
+	}
+	return build(false)
+}
+
+// truncateRunes shortens s to at most maxRunes runes, appending an ellipsis
+// when truncated. A non-positive maxRunes leaves s unchanged.
+func truncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes]) + "…"
 }
 
 // FormatInvocation generates XML for a skill when invoked as a user command.
-func (s *Skill) FormatInvocation() string {
+// args are substituted for $ARGUMENTS when the instructions contain that
+// placeholder, and otherwise appended as an <arguments> block.
+func (s *Skill) FormatInvocation(args string) string {
+	instructions := s.Instructions
+	args = strings.TrimSpace(args)
+	if strings.Contains(instructions, "$ARGUMENTS") {
+		instructions = strings.ReplaceAll(instructions, "$ARGUMENTS", args)
+	} else if args != "" {
+		instructions += "\n\n<arguments>\n" + args + "\n</arguments>"
+	}
+
 	var sb strings.Builder
 	sb.WriteString("<loaded_skill>\n")
 	fmt.Fprintf(&sb, "  <name>%s</name>\n", escape(s.Name))
 	fmt.Fprintf(&sb, "  <description>%s</description>\n", escape(s.Description))
 	fmt.Fprintf(&sb, "  <location>%s</location>\n", escape(s.SkillFilePath))
 	sb.WriteString("  <instructions>\n")
-	sb.WriteString(escape(s.Instructions))
+	sb.WriteString(escape(instructions))
 	sb.WriteString("\n  </instructions>\n")
 	sb.WriteString("</loaded_skill>")
 	return sb.String()
@@ -338,6 +442,28 @@ func (s *Skill) FormatInvocation() string {
 
 func escape(s string) string {
 	return promptReplacer.Replace(s)
+}
+
+// ParseSlashPrompt splits a prompt that begins with "/name" into the
+// command or skill name and trailing arguments. ok is false when the
+// prompt does not begin with a slash command token.
+func ParseSlashPrompt(value string) (name, args string, ok bool) {
+	trimmed := strings.TrimLeftFunc(value, unicode.IsSpace)
+	if !strings.HasPrefix(trimmed, "/") {
+		return "", "", false
+	}
+	rest := trimmed[1:]
+	end := strings.IndexFunc(rest, unicode.IsSpace)
+	if end < 0 {
+		name = rest
+	} else {
+		name = rest[:end]
+		args = strings.TrimSpace(rest[end:])
+	}
+	if name == "" {
+		return "", "", false
+	}
+	return name, args, true
 }
 
 // DeduplicateStates removes duplicate skill states by name. When duplicates exist,

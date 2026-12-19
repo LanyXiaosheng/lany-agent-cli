@@ -53,9 +53,9 @@ func (h *header) refresh() {
 	if !isHyper {
 		charm = " " + charm
 	}
-	name := "CRUSH"
+	name := "LANY"
 	if isHyper {
-		name = "HYPERCRUSH"
+		name = "HYPERLANY"
 	}
 	h.compactLogo = t.Header.Charm.Render(charm) + " " +
 		styles.ApplyBoldForegroundGrad(t.Header.LogoGradCanvas, name, t.Header.LogoGradFromColor, t.Header.LogoGradToColor) + " "
@@ -180,12 +180,21 @@ func renderHeaderDetails(
 
 	// The window of the current session's model, which may not be the default.
 	if contextWindow > 0 {
-		percentage := (float64(session.CompletionTokens+session.PromptTokens) / float64(contextWindow)) * 100
+		used := session.CompletionTokens + session.PromptTokens
+		percentage := (float64(used) / float64(contextWindow)) * 100
 		percentageText := fmt.Sprintf("%d%%", int(percentage))
 		if session.EstimatedUsage {
 			percentageText = "~" + percentageText
 		}
-		formattedPercentage := t.Header.Percentage.Render(percentageText)
+		style := t.Header.Percentage
+		trigger, _, _ := contextTriggerTokensFor(contextWindow, 0, com.Config())
+		switch common.ContextUsageLevel(used, contextWindow, trigger) {
+		case 2:
+			style = style.Foreground(t.Tool.IconError.GetForeground())
+		case 1:
+			style = style.Foreground(t.Tool.IconCancelled.GetForeground())
+		}
+		formattedPercentage := style.Render(percentageText)
 		parts = append(parts, formattedPercentage)
 	}
 

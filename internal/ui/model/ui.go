@@ -224,6 +224,7 @@ type (
 	// userCommandsLoadedMsg is sent when user commands are loaded.
 	userCommandsLoadedMsg struct {
 		Commands []commands.CustomCommand
+		Skills   []skills.CatalogEntry
 	}
 	// mcpPromptsLoadedMsg is sent when mcp prompts are loaded.
 	mcpPromptsLoadedMsg struct {
@@ -292,6 +293,10 @@ type UI struct {
 	com          *common.Common
 	session      *session.Session
 	sessionFiles []SessionFile
+
+	// find remembers the active /find query and its matches so the command
+	// can cycle through them.
+	find findState
 
 	// wheelRemainder carries the fractional part of scaled wheel deltas so
 	// scroll speeds below 1 still accumulate into whole lines over time.
@@ -473,9 +478,13 @@ type UI struct {
 	// Completions state
 	completions              *completions.Completions
 	completionsOpen          bool
+	completionsTrigger       byte // trigger character of the open popup ('@' or '/')
 	completionsStartIndex    int
 	completionsQuery         string
 	completionsPositionStart image.Point // x,y where user typed '@'
+	completionsArgCommand    string      // canonical command whose argument values are showing
+	completionsArgStart      int         // byte offset where the argument prefix starts
+	slashRecent              []string    // persisted most-recent slash names
 
 	// Chat components
 	chat *Chat
@@ -551,6 +560,9 @@ type UI struct {
 	// custom commands & mcp commands
 	customCommands []commands.CustomCommand
 	mcpPrompts     []commands.MCPPrompt
+	// skillEntries is the catalog from ListSkills; used for "/" slash
+	// completion and expanding user-typed "/skill args" prompts.
+	skillEntries []skills.CatalogEntry
 
 	// forceCompactMode tracks whether compact mode is forced by user toggle
 	forceCompactMode bool
@@ -566,6 +578,9 @@ type UI struct {
 	pillsExpanded      bool
 	pillsAutoExpanded  bool
 	focusedPillSection pillSection
+	// queueCursor selects a server-queued prompt in the expanded queue for
+	// removal or editing.
+	queueCursor int
 	// promptQueue is what the queue pill shows. Its server side is
 	// event-driven with a TTL backstop, fetched off-thread by
 	// dispatchPromptQueueRefresh (see workspace_cache.go).
@@ -672,6 +687,11 @@ type UI struct {
 	// replaced together, so switching to a model on another provider never
 	// shows limits that do not apply to it.
 	usageProvider string
+	// usageLoading is true while a quota fetch is in flight and usageErr
+	// holds the last fetch failure so /usage can explain an empty or stale
+	// quota section.
+	usageLoading bool
+	usageErr     string
 
 	// gitBranch is the workspace's checked-out branch as of the last poll,
 	// empty when there is none to show. Reading it costs a file read
@@ -747,6 +767,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		com.Styles.Completions.Focused,
 		com.Styles.Completions.Match,
 	)
+	comp.SetSlashStyles(slashCardStyles(com.Styles))
 
 	// Attachments component
 	attachments := attachments.New(
@@ -861,6 +882,8 @@ func (m *UI) Init() tea.Cmd {
 	}
 	// load the user commands async
 	cmds = append(cmds, m.loadCustomCommands())
+	// load persisted recent slash command names async
+	cmds = append(cmds, m.loadSlashRecent())
 	// Prime the memoized LSP state off-thread.
 	if cmd := m.requestLSPRefresh(); cmd != nil {
 		cmds = append(cmds, cmd)
@@ -1040,7 +1063,7 @@ func (m *UI) setState(state uiState, focus uiFocusState) {
 // loadCustomCommands loads the custom commands asynchronously.
 func (m *UI) loadCustomCommands() tea.Cmd {
 	return func() tea.Msg {
-		customCommands, err := commands.LoadCustomCommands(m.com.Config())
+		customCommands, err := commands.LoadCustomCommands(m.com.Config(), m.com.Workspace.WorkingDir())
 		if err != nil {
 			slog.Error("Failed to load custom commands", "error", err)
 		}
@@ -1050,7 +1073,7 @@ func (m *UI) loadCustomCommands() tea.Cmd {
 			slog.Error("Failed to load skill commands", "error", err)
 		}
 		customCommands = append(customCommands, commands.FromSkillCatalog(skillEntries)...)
-		return userCommandsLoadedMsg{Commands: customCommands}
+		return userCommandsLoadedMsg{Commands: customCommands, Skills: skillEntries}
 	}
 }
 
@@ -1199,6 +1222,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
 		cmds = append(cmds, m.applyPromptQueue(msg)...)
+	case queuePromptRemovedMsg:
+		cmds = append(cmds, m.applyQueuedPromptRemoved(msg)...)
 	case lspStatesMsg:
 		if cmd := m.applyLSPStates(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1252,6 +1277,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.setState(uiChat, m.focus)
 		m.session = msg.session
+		m.refreshContextInfoDialog()
 		m.sidebarOffset = 0
 		m.sessionFiles = msg.files
 
@@ -1273,6 +1299,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.invalidatePromptQueue()
 		m.promptQueue.Reset()
 		m.promptQueueCheckedAt = time.Time{}
+		m.queueCursor = 0
 		if cmd := m.dispatchBusyRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -1326,8 +1353,49 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sendMessageMsg:
 		cmds = append(cmds, m.sendMessage(msg.Content, msg.Attachments...))
 
+	case findResultsMsg:
+		cmds = append(cmds, m.handleFindResults(msg))
+
+	case forkSessionMsg:
+		cmds = append(cmds, m.handleForkSession(msg))
+
+	case undoFilesMsg:
+		cmds = append(cmds, m.handleUndoFiles(msg))
+
+	case retryPromptMsg:
+		if msg.sessionID != m.currentSessionID() {
+			break
+		}
+		switch {
+		case msg.err != nil:
+			cmds = append(cmds, util.ReportError(msg.err))
+		case !msg.found:
+			cmds = append(cmds, util.ReportInfo("没有可重试的用户消息"))
+		case msg.edit:
+			m.textarea.SetValue(msg.prompt)
+			m.textarea.MoveToEnd()
+			m.syncBangModeFromTextarea()
+			m.focus = uiFocusEditor
+			m.chat.Blur()
+			cmds = append(cmds, m.textarea.Focus())
+			cmds = append(cmds, util.ReportInfo("已载入上一条消息，编辑后可重新发送"))
+		default:
+			cmds = append(cmds, m.sendMessage(msg.prompt, msg.attachments...))
+		}
+
+	case slashRecentLoadedMsg:
+		m.applySlashRecentLoaded(msg.names)
+
 	case userCommandsLoadedMsg:
 		m.customCommands = msg.Commands
+		m.skillEntries = msg.Skills
+		if m.completionsOpen && m.completionsTrigger == '/' && m.completionsArgCommand == "" {
+			query := m.completionsQuery
+			m.setSlashCompletions()
+			if query != "" {
+				m.completions.Filter(query)
+			}
+		}
 		dia := m.dialog.Dialog(dialog.CommandsID)
 		if dia == nil {
 			break
@@ -1400,6 +1468,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			prevPillsHeight := m.pillsAreaHeight()
 			m.updateHyperCredits()
 			m.session = &msg.Payload
+			m.refreshContextInfoDialog()
 			if !prevHasInProgress && hasInProgressTodo(m.session.Todos) {
 				m.todoIsSpinning = true
 			}
@@ -1479,6 +1548,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[skills.Event]:
 		m.skillStates = msg.Payload.States
 		m.invalidateSkillItems()
+		cmds = append(cmds, m.loadCustomCommands())
 	case pubsub.Event[agenttools.ToolProgress]:
 		if m.session == nil {
 			break
@@ -1663,6 +1733,22 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case tea.MouseClickMsg:
+		// The completions popup is drawn on top of the editor: clicks on a
+		// selectable row choose it, clicks on its frame or headings are
+		// consumed without closing it or moving the editor cursor.
+		if m.completionsOpen && msg.Button == tea.MouseLeft {
+			if rect, ok := m.completionsRect(); ok && image.Pt(msg.X, msg.Y).In(rect) {
+				row := msg.Y - rect.Min.Y - 1
+				if row >= 0 && row < rect.Dy()-3 {
+					if sel := m.completions.ClickRow(row); sel != nil {
+						if cmd := m.handleCompletionSelection(sel); cmd != nil {
+							cmds = append(cmds, cmd)
+						}
+					}
+				}
+				return m, tea.Batch(cmds...)
+			}
+		}
 		// Pass mouse events to the docked terminal when they land in its
 		// panel, focusing it so typing follows the click; events outside
 		// fall through to the view behind it.
@@ -1869,6 +1955,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case common.CoalescedWheelMsg:
+		// Wheel over the open completions popup moves its selection
+		// instead of scrolling the chat behind it.
+		if m.completionsOpen {
+			if rect, ok := m.completionsRect(); ok && image.Pt(msg.Mouse.X, msg.Mouse.Y).In(rect) {
+				if msg.DeltaY > 0 {
+					m.completions.MoveSelection(1)
+				} else if msg.DeltaY < 0 {
+					m.completions.MoveSelection(-1)
+				}
+				return m, tea.Batch(cmds...)
+			}
+		}
 		// Route wheel events to active inline editor only when the
 		// mouse is over the editor area, so scrolling over the chat
 		// still scrolls the chat.
@@ -2025,13 +2123,23 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		cmds = append(cmds, m.hyperCreditsTicker())
 	case usageUpdatedMsg:
-		m.usageMeters = msg.meters
-		m.usageProvider = msg.provider
+		m.usageLoading = false
+		if msg.err != nil {
+			m.usageErr = msg.err.Error()
+		} else {
+			m.usageMeters = msg.meters
+			m.usageProvider = msg.provider
+			m.usageErr = ""
+		}
+		m.refreshUsageInfoDialog()
 	case usagePollMsg:
 		// Quota moves as the plan is spent, which is during a session, so
 		// this is not skipped while the agent is busy: one small read per
 		// minute keeps the figures honest instead of stale until idle.
-		cmds = append(cmds, m.fetchUsage())
+		if cmd := m.fetchUsage(); cmd != nil {
+			m.usageLoading = true
+			cmds = append(cmds, cmd)
+		}
 		cmds = append(cmds, m.usageTicker())
 	case gitBranchUpdatedMsg:
 		m.gitBranch = msg.branch
@@ -2075,9 +2183,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		cmds = append(cmds, m.status.Show(msg))
 	case app.UpdateAvailableMsg:
-		text := fmt.Sprintf("Crush update available: v%s → v%s.", msg.CurrentVersion, msg.LatestVersion)
+		text := fmt.Sprintf("发现新版本：v%s → v%s，运行 lany update 升级。", msg.CurrentVersion, msg.LatestVersion)
 		if msg.IsDevelopment {
-			text = fmt.Sprintf("This is a development version of Crush. The latest version is v%s.", msg.LatestVersion)
+			text = fmt.Sprintf("当前为开发版本，最新版本 v%s，运行 lany update 升级。", msg.LatestVersion)
 		}
 		cmds = append(cmds, m.status.Show(util.InfoMsg{
 			Type: util.InfoTypeUpdate,
@@ -2104,11 +2212,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The user's choice wins over a host theme's override.
 		m.isTransparent = msg.transparent
 		m.hostTheme.transparent = false
-		status := "disabled"
+		status := "关闭"
 		if msg.transparent {
-			status = "enabled"
+			status = "开启"
 		}
-		cmds = append(cmds, util.ReportInfo("Transparent background "+status))
+		cmds = append(cmds, util.ReportInfo("透明背景已"+status))
 	case util.ClearStatusMsg:
 		m.status.ClearInfoMsg(msg.Seq)
 	case completions.CompletionItemsLoadedMsg:
@@ -2373,7 +2481,7 @@ func forEachToolItem(items []chat.MessageItem, visit func(chat.ToolMessageItem))
 func (m *UI) handleConnectionEvent(msg workspace.ConnectionEvent) []tea.Cmd {
 	info := util.InfoMsg{
 		Type: util.InfoTypeWarn,
-		Msg:  "Lost connection to the Crush server — reconnecting…",
+		Msg:  "Lost connection to the LANY server — reconnecting…",
 		TTL:  30 * time.Second,
 	}
 	switch msg.State {
@@ -2381,13 +2489,13 @@ func (m *UI) handleConnectionEvent(msg workspace.ConnectionEvent) []tea.Cmd {
 		slog.Warn("Server connection degraded", "error", msg.Err, "stuck", msg.Stuck)
 		if msg.Stuck {
 			info.Type = util.InfoTypeError
-			info.Msg = "Can't restore the connection to the Crush server. Restart Crush to recover."
+			info.Msg = "Can't restore the connection to the LANY server. Restart LANY to recover."
 			info.TTL = time.Minute
 		}
 	case workspace.ConnectionRecovered:
 		info = util.InfoMsg{
 			Type: util.InfoTypeSuccess,
-			Msg:  "Reconnected to the Crush server.",
+			Msg:  "Reconnected to the LANY server.",
 			TTL:  DefaultStatusTTL,
 		}
 	}
@@ -2941,7 +3049,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionNewSession:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 			break
 		}
 		if cmd := m.newSession(); cmd != nil {
@@ -2964,7 +3072,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			break
 		}
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before summarizing session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再整理会话…"))
 			break
 		}
 		cmds = append(cmds, func() tea.Msg {
@@ -2995,7 +3103,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			break
 		}
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before previewing a checkpoint..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再预览检查点…"))
 			break
 		}
 		cmds = append(cmds, func() tea.Msg {
@@ -3018,7 +3126,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionRestoreSummarize:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before restoring the checkpoint..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再恢复检查点…"))
 			break
 		}
 		cmds = append(cmds, tea.Sequence(
@@ -3095,7 +3203,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.applyTheme(newStyles)
 		m.preThemeStyles = nil
 		m.userAppliedTheme()
-		cmds = append(cmds, util.ReportInfo("Theme switched to "+themeName))
+		cmds = append(cmds, util.ReportInfo("已切换主题："+themeName))
 		m.userThemeSelected = true
 		m.dialog.CloseDialog(dialog.ThemeID)
 	case dialog.ActionPreviewTheme:
@@ -3267,7 +3375,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			m.preThemeStyles = nil
 			m.userAppliedTheme()
 		}
-		cmds = append(cmds, util.ReportInfo("Deleted theme "+msg.Name))
+		cmds = append(cmds, util.ReportInfo("已删除主题："+msg.Name))
 		m.dialog.CloseDialog(dialog.ThemeID)
 		m.openThemeDialog()
 	case dialog.ActionToggleMouseSupport:
@@ -3287,11 +3395,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 				return util.ReportError(err)()
 			}
 
-			status := "disabled"
+			status := "关闭"
 			if newValue {
-				status = "enabled"
+				status = "开启"
 			}
-			return util.NewInfoMsg("Mouse support " + status)
+			return util.NewInfoMsg("鼠标支持已" + status)
 		})
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionQuit:
@@ -3312,7 +3420,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, tea.Sequence(m.applySkillToggle(msg), m.refreshSkillOverrides()))
 	case dialog.ActionInitializeProject:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before summarizing session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再整理会话…"))
 			break
 		}
 		cmds = append(cmds, m.initializeProject())
@@ -3322,6 +3430,34 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		if cmd := m.handleSelectModel(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.ActionSelectHistory:
+		m.dialog.CloseDialog(dialog.HistoryID)
+		m.promptHistory.index = -1
+		m.textarea.SetValue(msg.Prompt)
+		m.textarea.MoveToEnd()
+		m.syncBangModeFromTextarea()
+		m.focus = uiFocusEditor
+		m.chat.Blur()
+		cmds = append(cmds, m.textarea.Focus())
+	case dialog.ActionCompactSession:
+		m.dialog.CloseDialog(dialog.ContextWarningID)
+		sessionID := msg.SessionID
+		if sessionID == "" {
+			sessionID = m.currentSessionID()
+		}
+		if sessionID == "" || !m.hasSession() || sessionID != m.currentSessionID() {
+			break
+		}
+		if m.isAgentBusy() {
+			cmds = append(cmds, util.ReportWarn("正在执行当前任务，请稍后再压缩会话"))
+			break
+		}
+		cmds = append(cmds, func() tea.Msg {
+			if err := m.com.Workspace.AgentSummarize(context.Background(), sessionID, ""); err != nil {
+				return util.ReportError(err)()
+			}
+			return util.NewInfoMsg("已开始压缩当前会话上下文")
+		})
 	case dialog.ActionSelectReasoningEffort:
 		cmds = append(cmds, m.updateCoderModel(func(model *config.SelectedModel) string {
 			model.ReasoningEffort = msg.Effort
@@ -3335,9 +3471,17 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			m.com.Workspace.PermissionGrant(msg.Permission)
 		case dialog.PermissionAllowForSession:
 			m.com.Workspace.PermissionGrantPersistent(msg.Permission)
+		case dialog.PermissionAllowAlways:
+			// Grant this request now and persist the entry so later
+			// matching calls skip the prompt.
+			m.com.Workspace.PermissionGrant(msg.Permission)
+			cmds = append(cmds, m.allowPermissionAlways(msg.Permission))
 		case dialog.PermissionDeny:
 			m.com.Workspace.PermissionDeny(msg.Permission)
 		}
+
+	case dialog.ActionRemoveAllowlistEntry:
+		cmds = append(cmds, m.removeAllowlistEntry(msg.Kind, msg.Value))
 
 	case dialog.ActionPinentrySubmit:
 		m.dialog.CloseDialog(dialog.PinentryID)
@@ -3382,15 +3526,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		if msg.Args != nil {
 			content = substituteArgs(content, msg.Args)
 		}
-		// If this is a skill command, format it using the skill's FormatInvocation method
-		if msg.Skill != nil {
-			content = msg.Skill.FormatInvocation()
-		}
 		cmds = append(cmds, m.sendMessage(content))
 		m.dialog.CloseFrontDialog()
-	case dialog.ActionAttachSkill:
+	case dialog.ActionInsertSkill:
 		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.attachSkill(msg.ID, msg.Name))
+		cmds = append(cmds, m.insertSkillSlash(msg.Name))
 	case dialog.ActionRunMCPPrompt:
 		if len(msg.Arguments) > 0 && msg.Args == nil {
 			m.dialog.CloseFrontDialog()
@@ -3571,6 +3711,32 @@ func (m *UI) updateCoderModel(change func(*config.SelectedModel) string) tea.Cmd
 
 // handleSelectModel performs the model selection after any provider
 // pre-checks (such as a silent Hyper OAuth refresh) have completed.
+// modelSwitchWarningRows builds the dialog rows warning that the current
+// session context is close to or over the target model's limit, with a
+// one-click compaction action implied by the dialog. It returns nil when
+// switching is safe or the target model is unknown.
+func modelSwitchWarningRows(cfg *config.Config, used int64, providerID, modelID string) []dialog.InfoRow {
+	catwalkModel := cfg.GetModel(providerID, modelID)
+	if catwalkModel == nil {
+		return nil
+	}
+	modelName := cmp.Or(catwalkModel.Name, modelID)
+	warning, ok := contextSwitchWarningFor(used, modelName, int64(catwalkModel.ContextWindow), int64(catwalkModel.DefaultMaxTokens), cfg)
+	if !ok {
+		return nil
+	}
+	percent := float64(warning.Used) / float64(warning.Window) * 100
+	advice := "当前上下文已接近或超过新模型的自动压缩阈值，建议立即压缩后再继续。"
+	if warning.Used >= warning.Window {
+		advice = "当前上下文已超过新模型的上下文窗口，继续对话可能失败，建议立即压缩。"
+	}
+	return []dialog.InfoRow{
+		{Label: "新模型", Value: fmt.Sprintf("%s（窗口 %s）", warning.ModelName, formatTokenCount(warning.Window))},
+		{Label: "当前上下文", Value: fmt.Sprintf("%s（%.0f%%）", formatTokenCount(warning.Used), percent)},
+		{Label: "提醒", Value: advice},
+	}
+}
+
 func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 	var cmds []tea.Cmd
 
@@ -3684,6 +3850,11 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 	if msg.ModelType == config.SelectedModelTypeLarge && !isOnboarding {
 		sessionID = m.currentSessionID()
 	}
+	var contextWarningRows []dialog.InfoRow
+	if !isOnboarding && msg.ModelType == config.SelectedModelTypeLarge && m.hasSession() {
+		used := m.session.PromptTokens + m.session.CompletionTokens
+		contextWarningRows = modelSwitchWarningRows(cfg, used, providerID, msg.Model.Model)
+	}
 	if err := saveModelPick(m.com.Workspace, sessionID, msg.ModelType, msg.Model); err != nil {
 		cmds = append(cmds, util.ReportError(err))
 	} else {
@@ -3694,7 +3865,13 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 			// A sign-in ends here too, which is when the limits first
 			// become readable at all.
 			m.usageMeters, m.usageProvider = nil, ""
-			cmds = append(cmds, m.fetchUsage())
+			m.usageErr = ""
+			m.usageLoading = false
+			if cmd := m.fetchUsage(); cmd != nil {
+				m.usageLoading = true
+				cmds = append(cmds, cmd)
+			}
+			m.refreshUsageInfoDialog()
 			// Swap the theme live based on the newly selected large
 			// model's provider. Skipped when the provider resolves to
 			// the already-active theme, which avoids a full markdown
@@ -3747,6 +3924,9 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 		}
 	} else if m.com.IsHyper() {
 		cmds = append(cmds, m.fetchHyperCredits())
+	}
+	if len(contextWarningRows) > 0 {
+		m.dialog.OpenDialog(dialog.NewContextWarning(m.com, m.currentSessionID(), "模型切换 · 上下文提醒", contextWarningRows))
 	}
 
 	return tea.Batch(cmds...)
@@ -3923,7 +4103,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		case key.Matches(msg, m.keyMap.Suspend):
 			if m.isAgentBusy() {
-				cmds = append(cmds, util.ReportWarn("Agent is busy, please wait..."))
+				cmds = append(cmds, util.ReportWarn("Agent 正在忙，请稍候…"))
 				return true
 			}
 			cmds = append(cmds, tea.Suspend)
@@ -3940,7 +4120,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			if m.toggleMode(permission.PermissionModeYolo) {
 				cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
 			} else {
-				cmds = append(cmds, util.ReportInfo("Yolo mode disabled"))
+				cmds = append(cmds, util.ReportInfo("已关闭 YOLO 模式"))
 			}
 			return true
 		case key.Matches(msg, m.keyMap.ModeMenu) && m.modeMenuAvailable():
@@ -4044,21 +4224,15 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			// Handle completions if open.
 			if m.completionsOpen {
 				if msg, ok := m.completions.Update(msg); ok {
-					switch msg := msg.(type) {
-					case completions.SelectionMsg[completions.FileCompletionValue]:
-						cmds = append(cmds, m.insertFileCompletion(msg.Value.Path))
-						if !msg.KeepOpen {
-							m.closeCompletions()
-						}
-					case completions.SelectionMsg[completions.ResourceCompletionValue]:
-						cmds = append(cmds, m.insertMCPResourceCompletion(msg.Value))
-						if !msg.KeepOpen {
-							m.closeCompletions()
-						}
-					case completions.ClosedMsg:
-						m.completionsOpen = false
+					if cmd := m.handleCompletionSelection(msg); cmd != nil {
+						cmds = append(cmds, cmd)
 					}
 					return tea.Batch(cmds...)
+				}
+				// A key such as Enter on an empty result list closes the
+				// popup internally and falls through to the editor.
+				if !m.completions.IsOpen() {
+					m.closeCompletions()
 				}
 			}
 
@@ -4097,7 +4271,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 
 			case key.Matches(msg, m.keyMap.Editor.SendMessage):
 				if m.modeSwitching {
-					cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
+					cmds = append(cmds, util.ReportInfo("正在切换输入模式，请稍候…"))
 					break
 				}
 				prevHeight := m.textarea.Height()
@@ -4152,13 +4326,13 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.randomizePlaceholders()
 				m.historyReset()
 
-				return tea.Batch(m.sendMessage(value, attachments...), m.loadPromptHistory())
+				return tea.Batch(m.sendPrompt(value, attachments...), m.loadPromptHistory())
 			case key.Matches(msg, m.keyMap.Chat.NewSession):
 				if !m.hasSession() {
 					break
 				}
 				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+					cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 					break
 				}
 				if cmd := m.newSession(); cmd != nil {
@@ -4219,10 +4393,6 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				if cmd != nil {
 					cmds = append(cmds, cmd)
 				}
-			case key.Matches(msg, m.keyMap.Editor.Commands) && m.textarea.Value() == "":
-				if cmd := m.openCommandsDialog(); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
 			default:
 				if handleGlobalKeys(msg) {
 					// Handle global keys first before passing to textarea.
@@ -4243,16 +4413,25 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				curValue := m.textarea.Value()
 				curIdx := m.textareaCursorOffset()
 
-				// Trigger completions on @.
-				if msg.String() == "@" && !m.completionsOpen {
+				// Trigger completions on @ (files/resources) or / (skills).
+				triggerStr := msg.String()
+				if (triggerStr == "@" || triggerStr == "/") && !m.completionsOpen {
 					// Only show if beginning of prompt or after whitespace.
 					if curIdx == 0 || (curIdx > 0 && isWhitespace(curValue[curIdx-1])) {
+						trigger := triggerStr[0]
 						m.completionsOpen = true
+						m.completionsTrigger = trigger
 						m.completionsQuery = ""
 						m.completionsStartIndex = curIdx
+						m.completionsArgCommand = ""
+						m.completionsArgStart = 0
 						m.completionsPositionStart = m.completionsPosition()
-						depth, limit := m.com.Config().Options.TUI.Completions.Limits()
-						cmds = append(cmds, m.completions.Open(depth, limit, hostOpenFiles(m.com.Workspace)))
+						if trigger == '/' {
+							m.setSlashCompletions()
+						} else {
+							depth, limit := m.com.Config().Options.TUI.Completions.Limits()
+							cmds = append(cmds, m.completions.Open(depth, limit, hostOpenFiles(m.com.Workspace)))
+						}
 					}
 				}
 
@@ -4309,8 +4488,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.updateHistoryDraft(curValue)
 
 				// After updating textarea, check if we need to filter completions.
-				// Skip filtering on the initial @ keystroke since items are loading async.
-				if m.completionsOpen && msg.String() != "@" {
+				// Skip filtering on the initial trigger keystroke since items
+				// are loaded asynchronously (or just initialized for skills).
+				if m.completionsOpen && triggerStr != "@" && triggerStr != "/" {
 					m.syncCompletionsToCursor()
 				}
 			}
@@ -4335,11 +4515,23 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					break
 				}
 				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+					cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 					break
 				}
 				m.focus = uiFocusEditor
 				if cmd := m.newSession(); cmd != nil {
+					cmds = append(cmds, cmd)
+				}
+			case m.queueSectionFocused() && key.Matches(msg, m.keyMap.Chat.Up):
+				m.moveQueueCursor(-1)
+			case m.queueSectionFocused() && key.Matches(msg, m.keyMap.Chat.Down):
+				m.moveQueueCursor(1)
+			case m.queueSectionFocused() && (msg.String() == "x" || msg.String() == "delete" || msg.String() == "backspace"):
+				if cmd := m.removeSelectedQueuedPrompt(false); cmd != nil {
+					cmds = append(cmds, cmd)
+				}
+			case m.queueSectionFocused() && msg.String() == "e":
+				if cmd := m.removeSelectedQueuedPrompt(true); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
 			case key.Matches(msg, m.keyMap.Chat.Expand):
@@ -4644,12 +4836,19 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 }
 
 // completionsRect is where the completions popup is drawn, and whether it
-// is shown: above the cursor, kept on screen.
+// is shown: above the cursor, kept on screen and clamped to the available
+// width and the space above the cursor.
 func (m *UI) completionsRect() (image.Rectangle, bool) {
-	if m.state == uiOnboarding || !m.completionsOpen || !m.completions.HasItems() {
+	if m.state == uiOnboarding || !m.completionsOpen || !m.completions.HasDisplay() {
 		return image.Rectangle{}, false
 	}
+	maxW := max(4, m.width-2)
+	maxH := max(4, m.completionsPositionStart.Y+1)
+	m.completions.SetBounds(maxW, maxH)
 	w, h := m.completions.Size()
+	if w <= 0 || h <= 0 {
+		return image.Rectangle{}, false
+	}
 	x := m.completionsPositionStart.X
 	y := m.completionsPositionStart.Y - h
 	if x+w > m.width {
@@ -5237,13 +5436,19 @@ func (m *UI) updateTextarea(msg tea.Msg) tea.Cmd {
 	return m.updateTextareaWithPrevHeight(msg, m.textarea.Height())
 }
 
-// textareaArea is where the textarea is drawn inside layout.editor, below
-// the attachments row. renderEditorView always reserves that first row (an
-// empty line when there are none), so the textarea starts one row lower.
+// textareaArea is where the textarea is drawn inside layout.editor. Its first
+// line sits one row below the editor's origin: renderEditorView reserves that
+// row for the attachments strip (an empty line when there are none) or the
+// frame's top border. The textarea itself is drawn inside the frame with a
+// one-cell border and one cell of padding, so its origin is two columns in.
+// Mouse coordinates forwarded to the textarea are relative to that origin.
 func (m *UI) textareaArea() image.Rectangle {
-	const attachmentsRow = 1
-	origin := image.Pt(m.layout.editor.Min.X, m.layout.editor.Min.Y+attachmentsRow)
-	return image.Rectangle{Min: origin, Max: origin.Add(image.Pt(m.layout.editor.Dx(), m.textarea.Height()))}
+	const (
+		attachmentsRow = 1
+		frameSide      = 2
+	)
+	origin := image.Pt(m.layout.editor.Min.X+frameSide, m.layout.editor.Min.Y+attachmentsRow)
+	return image.Rectangle{Min: origin, Max: origin.Add(image.Pt(m.layout.editor.Dx()-2*frameSide, m.textarea.Height()))}
 }
 
 // forwardMouseToTextarea forwards a mouse event to the textarea with
@@ -5776,7 +5981,7 @@ func permissionModeName(mode permission.PermissionMode) string {
 // somewhere rather than switching something off.
 func (m *UI) toggleModeAndReport(target permission.PermissionMode) tea.Cmd {
 	if !m.toggleMode(target) {
-		return util.ReportInfo("Permission mode: " + permissionModeName(permission.PermissionModeNormal))
+		return util.ReportInfo("权限模式：" + permissionModeName(permission.PermissionModeNormal))
 	}
 	switch target {
 	case permission.PermissionModeSysadmin:
@@ -5784,7 +5989,7 @@ func (m *UI) toggleModeAndReport(target permission.PermissionMode) tea.Cmd {
 	case permission.PermissionModeYolo:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
 	default:
-		return util.ReportInfo("Permission mode: " + permissionModeName(target))
+		return util.ReportInfo("权限模式：" + permissionModeName(target))
 	}
 }
 
@@ -5867,7 +6072,7 @@ func (m *UI) bangPromptFunc(info textarea.PromptInfo) string {
 // reading the position off the current state. Sysadmin is palette-only.
 func (m *UI) toggleInputMode() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
+		return util.ReportWarn("Agent 正在忙，请等它完成后再切换输入模式…")
 	}
 	if m.mode == uiInputModePlan {
 		// Second step: plan -> YOLO coding. A permissive mode carried into
@@ -5892,7 +6097,7 @@ func (m *UI) toggleInputMode() tea.Cmd {
 // either way.
 func (m *UI) switchPlanToYolo() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
+		return util.ReportWarn("Agent 正在忙，请等它完成后再切换输入模式…")
 	}
 	// Idempotent by design: a sysadmin session carried into plan mode keeps
 	// its mode rather than being knocked down to plain YOLO.
@@ -5904,7 +6109,7 @@ func (m *UI) switchPlanToYolo() tea.Cmd {
 
 // Mode banner copy shown in the status bar after switching modes.
 const (
-	planModeBannerMsg     = "Plan with Crush before generating any code."
+	planModeBannerMsg     = "Plan with LANY before generating any code."
 	yoloModeBannerMsg     = "System level commands stay blocked. The rest run unprompted."
 	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
 	codeModeBannerMsg     = "Back to coding. Tools that need permission ask first."
@@ -6031,9 +6236,95 @@ func (m *UI) sysadminPromptFunc(info textarea.PromptInfo) string {
 // closeCompletions closes the completions popup and resets state.
 func (m *UI) closeCompletions() {
 	m.completionsOpen = false
+	m.completionsTrigger = 0
 	m.completionsQuery = ""
 	m.completionsStartIndex = 0
+	m.completionsArgCommand = ""
+	m.completionsArgStart = 0
 	m.completions.Close()
+}
+
+// handleCompletionSelection applies a selection emitted by the completions
+// component, inserting the chosen entry or executing an exact slash match.
+func (m *UI) handleCompletionSelection(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case completions.SelectionMsg[completions.FileCompletionValue]:
+		cmd := m.insertFileCompletion(msg.Value.Path)
+		if !msg.KeepOpen {
+			m.closeCompletions()
+		}
+		return cmd
+	case completions.SelectionMsg[completions.ResourceCompletionValue]:
+		cmd := m.insertMCPResourceCompletion(msg.Value)
+		if !msg.KeepOpen {
+			m.closeCompletions()
+		}
+		return cmd
+	case completions.SelectionMsg[completions.SkillCompletionValue]:
+		var cmd tea.Cmd
+		if msg.Execute {
+			cmd = m.executeSlashCompletion(msg.Value.Name)
+		} else {
+			cmd = m.insertSkillCompletion(msg.Value)
+		}
+		if !msg.KeepOpen {
+			m.closeCompletions()
+		}
+		return cmd
+	case completions.SelectionMsg[completions.SlashCommandCompletionValue]:
+		var cmd tea.Cmd
+		if msg.Execute {
+			cmd = m.executeSlashCompletion(msg.Value.Name)
+		} else {
+			cmd = m.insertSlashCommandCompletion(msg.Value)
+		}
+		if !msg.KeepOpen {
+			m.closeCompletions()
+		}
+		return cmd
+	case completions.SelectionMsg[completions.SlashArgumentCompletionValue]:
+		var cmd tea.Cmd
+		if msg.Execute {
+			cmd = m.executeSlashArgumentCompletion(msg.Value.Value)
+		} else {
+			cmd = m.insertSlashArgumentCompletion(msg.Value.Value)
+		}
+		if !msg.KeepOpen {
+			m.closeCompletions()
+		}
+		return cmd
+	case completions.ClosedMsg:
+		m.closeCompletions()
+	}
+	return nil
+}
+
+// executeSlashCompletion runs the slash command, skill or custom command
+// named by an exact completion match when it is the whole prompt. With text
+// around the trigger it falls back to inserting the command instead.
+func (m *UI) executeSlashCompletion(name string) tea.Cmd {
+	if name == "" {
+		return nil
+	}
+	start, end, ok := m.completionsSpan()
+	value := m.textarea.Value()
+	if !ok || strings.TrimSpace(value[:start]) != "" || strings.TrimSpace(value[end:]) != "" {
+		return m.insertSlashCompletion(name)
+	}
+	return m.executeSlashPrompt("/" + name)
+}
+
+// executeSlashPrompt clears the editor and sends prompt as the user's turn,
+// detaching any editor attachments first.
+func (m *UI) executeSlashPrompt(prompt string) tea.Cmd {
+	prevHeight := m.textarea.Height()
+	m.textarea.Reset()
+	heightCmd := m.handleTextareaHeightChange(prevHeight)
+	attachments := m.attachments.List()
+	m.changeAttachments(func() bool { m.attachments.Reset(); return true })
+	m.randomizePlaceholders()
+	m.historyReset()
+	return tea.Batch(heightCmd, m.sendPrompt(prompt, attachments...))
 }
 
 // insertCompletionText replaces the @word that opened the popup with text
@@ -6054,6 +6345,84 @@ func (m *UI) insertCompletionText(text string) bool {
 	return true
 }
 
+// skillCompletionValues returns the user-invocable skills and user custom
+// commands formatted for the "/" completions popup.
+func (m *UI) skillCompletionValues() []completions.SkillCompletionValue {
+	values := make([]completions.SkillCompletionValue, 0, len(m.skillEntries)+len(m.customCommands))
+	seen := make(map[string]struct{}, len(m.skillEntries))
+	for _, entry := range m.skillEntries {
+		if !entry.UserInvocable {
+			continue
+		}
+		seen[entry.Name] = struct{}{}
+		values = append(values, completions.SkillCompletionValue{
+			ID:          entry.ID,
+			Name:        entry.Name,
+			Description: entry.Description,
+		})
+	}
+	for _, cmd := range m.customCommands {
+		if cmd.Skill != nil {
+			continue
+		}
+		name := cmd.SlashName()
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		description := cmd.Description
+		if cmd.ArgumentHint != "" {
+			if description != "" {
+				description += " · " + cmd.ArgumentHint
+			} else {
+				description = cmd.ArgumentHint
+			}
+		}
+		values = append(values, completions.SkillCompletionValue{
+			ID:          cmd.ID,
+			Name:        name,
+			Description: description,
+		})
+	}
+	return values
+}
+
+// insertSkillCompletion inserts "/name " for the selected skill into the
+// textarea, replacing the "/query" that opened the popup.
+func (m *UI) insertSkillCompletion(skill completions.SkillCompletionValue) tea.Cmd {
+	return m.insertSlashCompletion(skill.Name)
+}
+
+// insertSlashCompletion inserts "/name " for a slash completion entry into
+// the textarea, replacing the "/query" that opened the popup.
+func (m *UI) insertSlashCompletion(name string) tea.Cmd {
+	if name == "" {
+		return nil
+	}
+	prevHeight := m.textarea.Height()
+	if !m.insertCompletionText("/" + name) {
+		return nil
+	}
+	return m.handleTextareaHeightChange(prevHeight)
+}
+
+// insertSkillSlash appends "/name " to the editor, used when a skill is
+// picked from the commands dialog. The user can then type arguments or a
+// request before sending.
+func (m *UI) insertSkillSlash(name string) tea.Cmd {
+	prevHeight := m.textarea.Height()
+	value := m.textarea.Value()
+	if value != "" && !strings.HasSuffix(value, " ") && !strings.HasSuffix(value, "\n") {
+		m.textarea.InsertString(" ")
+	}
+	m.textarea.InsertString("/" + name + " ")
+	m.focus = uiFocusEditor
+	return m.handleTextareaHeightChange(prevHeight)
+}
+
 // insertFileCompletion inserts the selected file path into the textarea,
 // replacing the @query, and adds the file as an attachment.
 func (m *UI) insertFileCompletion(path string) tea.Cmd {
@@ -6065,10 +6434,10 @@ func (m *UI) insertFileCompletion(path string) tea.Cmd {
 
 	fileCmd := func() tea.Msg {
 		if !m.currentModelSupportsImages() && common.IsImagePath(path) {
-			return util.NewWarnMsg("The current model does not support image attachments")
+			return util.NewWarnMsg("当前模型不支持图片附件")
 		}
 		if !m.currentModelSupportsAudio() && common.IsAudioPath(path) {
-			return util.NewWarnMsg("The current model does not support audio attachments")
+			return util.NewWarnMsg("当前模型不支持音频附件")
 		}
 
 		absPath, _ := filepath.Abs(path)
@@ -6149,10 +6518,10 @@ func (m *UI) insertMCPResourceCompletion(item completions.ResourceCompletionValu
 		}
 
 		if !m.currentModelSupportsImages() && strings.HasPrefix(mimeType, "image/") {
-			return util.NewWarnMsg("The current model does not support image attachments")
+			return util.NewWarnMsg("当前模型不支持图片附件")
 		}
 		if !m.currentModelSupportsAudio() && strings.HasPrefix(mimeType, "audio/") {
-			return util.NewWarnMsg("The current model does not support audio attachments")
+			return util.NewWarnMsg("当前模型不支持音频附件")
 		}
 
 		return message.Attachment{
@@ -6216,6 +6585,10 @@ func (m *UI) syncCompletionsToCursor() {
 	if !m.completionsOpen {
 		return
 	}
+	if m.completionsArgCommand != "" {
+		m.syncSlashArgumentsToCursor()
+		return
+	}
 	start, end, ok := m.completionsSpan()
 	if !ok {
 		m.closeCompletions()
@@ -6227,10 +6600,13 @@ func (m *UI) syncCompletionsToCursor() {
 		return
 	}
 	if cursor > end {
+		if m.tryStartSlashArguments(start, end, cursor) {
+			return
+		}
 		m.closeCompletions()
 		return
 	}
-	m.completionsQuery = m.textarea.Value()[start+len("@") : end]
+	m.completionsQuery = m.textarea.Value()[start+1 : end]
 	m.completions.Filter(m.completionsQuery)
 }
 
@@ -6239,7 +6615,11 @@ func (m *UI) syncCompletionsToCursor() {
 // has removed that @.
 func (m *UI) completionsSpan() (start, end int, ok bool) {
 	value, start := m.textarea.Value(), m.completionsStartIndex
-	if start >= len(value) || value[start] != '@' {
+	trigger := m.completionsTrigger
+	if trigger == 0 {
+		trigger = '@'
+	}
+	if start >= len(value) || value[start] != trigger {
 		return 0, 0, false
 	}
 	end = len(value)
@@ -6294,7 +6674,7 @@ func mimeOf(content []byte) string {
 
 var readyPlaceholders = [...]string{
 	"Lany 已就绪，输入你的指令…",
-	"想写点什么？输入 / 查看命令，@ 引用文件",
+	"想写点什么？输入 / 引用技能，@ 引用文件，ctrl+p 命令面板",
 	"随时待命，聊聊你的需求…",
 	"准备好了，开始编码吧…",
 }
@@ -6452,35 +6832,12 @@ func (m *UI) refreshStyles() {
 	}
 	m.textarea.SetStyles(t.Editor.Textarea)
 	m.completions.SetStyles(t.Completions.Normal, t.Completions.Focused, t.Completions.Match)
+	m.completions.SetSlashStyles(slashCardStyles(t))
 	m.attachments.SetStyles(t.Attachments)
 	m.status.help.Styles = t.Help
 	m.dialog.RefreshStyles()
 	if r, ok := m.activeInline.(dialog.StyleRefresher); ok {
 		r.RefreshStyles()
-	}
-}
-
-// attachSkill reads a skill's content by ID and returns it as a markdown
-// attachment to be added to the attachment toolbar. The user can then
-// compose a message and send it with the skill attached.
-// The name parameter is used as a fallback when the server does not
-// return one.
-func (m *UI) attachSkill(skillID, name string) tea.Cmd {
-	return func() tea.Msg {
-		content, result, err := m.com.Workspace.ReadSkill(context.Background(), skillID)
-		if err != nil {
-			return util.NewErrorMsg(err)
-		}
-		fileName := result.Name
-		if fileName == "" {
-			fileName = name
-		}
-		return message.Attachment{
-			FilePath: fileName,
-			FileName: fileName,
-			MimeType: "text/markdown",
-			Content:  content,
-		}
 	}
 }
 
@@ -6538,6 +6895,80 @@ func (m *UI) ensureSession() (tea.Cmd, error) {
 	}
 	m.setState(uiChat, m.focus)
 	return cmd, nil
+}
+
+// parseSkillSlashPrompt splits a prompt that begins with "/name" into the
+// skill name and trailing arguments. ok is false when the prompt does not
+// begin with a slash command token.
+func parseSkillSlashPrompt(value string) (name, args string, ok bool) {
+	return skills.ParseSlashPrompt(value)
+}
+
+// findSkillEntry returns the user-invocable catalog entry with the given
+// name.
+func (m *UI) findSkillEntry(name string) (skills.CatalogEntry, bool) {
+	for _, entry := range m.skillEntries {
+		if entry.UserInvocable && entry.Name == name {
+			return entry, true
+		}
+	}
+	return skills.CatalogEntry{}, false
+}
+
+// findCustomCommand returns the file-based custom command with the given
+// slash name. Skill entries are skipped because skills load from disk and
+// expand through FormatInvocation.
+func (m *UI) findCustomCommand(name string) (commands.CustomCommand, bool) {
+	for _, cmd := range m.customCommands {
+		if cmd.Skill != nil {
+			continue
+		}
+		if cmd.SlashName() == name {
+			return cmd, true
+		}
+	}
+	return commands.CustomCommand{}, false
+}
+
+// sendPrompt sends user-composed text. A leading "/name args" that matches
+// an active skill becomes a <loaded_skill> invocation; one matching a custom
+// command renders that command's body with the arguments; everything else is
+// sent verbatim.
+func (m *UI) sendPrompt(value string, attachments ...message.Attachment) tea.Cmd {
+	name, args, ok := parseSkillSlashPrompt(value)
+	if !ok {
+		return m.sendMessage(value, attachments...)
+	}
+	if entry, found := m.findSkillEntry(name); found {
+		return m.withSlashRecent(entry.Name, func() tea.Msg {
+			content, _, err := m.com.Workspace.ReadSkill(context.Background(), entry.ID)
+			if err != nil {
+				return util.NewErrorMsg(fmt.Errorf("failed to load skill %q: %w", name, err))
+			}
+			skill, err := skills.ParseContent(content)
+			if err != nil {
+				return util.NewErrorMsg(fmt.Errorf("failed to parse skill %q: %w", name, err))
+			}
+			if skill.Name == "" {
+				skill.Name = entry.Name
+			}
+			if skill.Description == "" {
+				skill.Description = entry.Description
+			}
+			skill.SkillFilePath = entry.ID
+			return sendMessageMsg{
+				Content:     skill.FormatInvocation(args),
+				Attachments: attachments,
+			}
+		})
+	}
+	if cmd, ok := m.findCustomCommand(name); ok {
+		return m.withSlashRecent(cmp.Or(cmd.SlashName(), name), m.sendMessage(cmd.Render(args), attachments...))
+	}
+	if cmd, ok := findSlashCommand(name); ok {
+		return m.withSlashRecent(cmd.Name, cmd.Run(m, args))
+	}
+	return m.sendMessage(value, attachments...)
 }
 
 // sendMessage sends a message with the given content and attachments.
@@ -6852,6 +7283,94 @@ func (m *UI) cancelAgent() tea.Cmd {
 	return cancelTimerCmd()
 }
 
+// queuePromptRemovedMsg reports the outcome of removing one queued prompt.
+type queuePromptRemovedMsg struct {
+	sessionID string
+	index     int
+	prompt    string
+	found     bool
+	edit      bool
+}
+
+// queueSectionFocused reports whether the expanded queue is the active
+// pill section with at least one removable server-side item.
+func (m *UI) queueSectionFocused() bool {
+	return m.state == uiChat && m.hasSession() && m.pillsExpanded &&
+		m.effectiveFocusedSection() == pillSectionQueue && len(m.promptQueue.fetched) > 0
+}
+
+// moveQueueCursor moves the expanded queue selection by delta.
+func (m *UI) moveQueueCursor(delta int) {
+	n := len(m.promptQueue.fetched)
+	if n == 0 {
+		m.queueCursor = 0
+		return
+	}
+	m.queueCursor = min(max(m.queueCursor+delta, 0), n-1)
+	m.renderPills()
+}
+
+// removeSelectedQueuedPrompt removes the highlighted queued prompt. With
+// edit set, the removed text is put back in the editor for editing and
+// resending instead of being discarded.
+func (m *UI) removeSelectedQueuedPrompt(edit bool) tea.Cmd {
+	if !m.hasSession() || m.com == nil || m.com.Workspace == nil {
+		return nil
+	}
+	if len(m.promptQueue.fetched) == 0 {
+		return util.ReportInfo("队列中没有可移除的消息")
+	}
+	index := min(max(m.queueCursor, 0), len(m.promptQueue.fetched)-1)
+	sessionID := m.session.ID
+	ws := m.com.Workspace
+	return func() tea.Msg {
+		prompt, found := ws.AgentRemoveQueuedPrompt(sessionID, index)
+		return queuePromptRemovedMsg{
+			sessionID: sessionID,
+			index:     index,
+			prompt:    prompt,
+			found:     found,
+			edit:      edit,
+		}
+	}
+}
+
+// applyQueuedPromptRemoved updates the queue cache after a removal and
+// optionally loads the removed prompt into the editor.
+func (m *UI) applyQueuedPromptRemoved(msg queuePromptRemovedMsg) []tea.Cmd {
+	if msg.sessionID != m.currentSessionID() {
+		return nil
+	}
+	var cmds []tea.Cmd
+	if !msg.found {
+		cmds = append(cmds, util.ReportWarn("队列已变化，请重试"))
+	} else {
+		m.promptQueue.RemoveFetched(msg.index)
+		if msg.edit && msg.prompt != "" {
+			m.textarea.SetValue(msg.prompt)
+			m.textarea.MoveToEnd()
+			m.syncBangModeFromTextarea()
+			m.focus = uiFocusEditor
+			m.chat.Blur()
+			cmds = append(cmds, m.textarea.Focus())
+			cmds = append(cmds, util.ReportInfo("已把队列消息移回输入框，编辑后可重新发送"))
+		} else {
+			cmds = append(cmds, util.ReportInfo("已从队列移除"))
+		}
+		if len(m.promptQueue.fetched) == 0 {
+			m.queueCursor = 0
+		} else if m.queueCursor >= len(m.promptQueue.fetched) {
+			m.queueCursor = len(m.promptQueue.fetched) - 1
+		}
+	}
+	m.invalidatePromptQueue()
+	if cmd := m.dispatchPromptQueueRefresh(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	m.updateLayoutAndSize()
+	return cmds
+}
+
 // openDialog opens a dialog by its ID.
 func (m *UI) openDialog(id string) tea.Cmd {
 	var cmds []tea.Cmd
@@ -7037,7 +7556,7 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 // openFilesDialog opens the file picker dialog.
 func (m *UI) openFilesDialog() tea.Cmd {
 	if !m.currentModelSupportsImages() {
-		return util.ReportWarn("The current model does not support image attachments")
+		return util.ReportWarn("当前模型不支持图片附件")
 	}
 	if m.dialog.ContainsDialog(dialog.FilePickerID) {
 		// Bring to front
@@ -7479,7 +7998,7 @@ func (m *UI) showTerminal(session *shell.InteractiveSession) tea.Cmd {
 		return nil
 	}
 	if session.Exited() {
-		return util.ReportInfo("The terminal has already exited")
+		return util.ReportInfo("终端已经退出")
 	}
 
 	switch {
@@ -7618,7 +8137,7 @@ func (m *UI) flashTerminalBell() tea.Cmd {
 		return nil
 	}
 	m.lastTerminalBell = bell
-	return util.ReportInfo("Terminal bell")
+	return util.ReportInfo("终端响铃")
 }
 
 // watchTerminalSession waits for the session to change or exit and turns
@@ -8151,7 +8670,7 @@ func (m *UI) handlePasteMsg(msg tea.PasteMsg) tea.Cmd {
 		return func() tea.Msg {
 			content := []byte(msg.Content)
 			if int64(len(content)) > common.MaxAttachmentSize {
-				return util.ReportWarn("Paste is too big (>5mb)")
+				return util.ReportWarn("粘贴内容太大（>5MB）")
 			}
 			name := fmt.Sprintf("paste_%d.txt", m.pasteIdx())
 			mimeBufferSize := min(512, len(content))
@@ -8190,10 +8709,10 @@ func (m *UI) handlePasteMsg(msg tea.PasteMsg) tea.Cmd {
 		return cmd
 	}
 	if !m.currentModelSupportsImages() && slices.ContainsFunc(paths, common.IsImagePath) {
-		return util.ReportWarn("The current model does not support image attachments")
+		return util.ReportWarn("当前模型不支持图片附件")
 	}
 	if !m.currentModelSupportsAudio() && slices.ContainsFunc(paths, common.IsAudioPath) {
-		return util.ReportWarn("The current model does not support audio attachments")
+		return util.ReportWarn("当前模型不支持音频附件")
 	}
 
 	var cmds []tea.Cmd
@@ -8227,10 +8746,10 @@ func (m *UI) handleFilePathPaste(path string) tea.Cmd {
 			return util.ReportError(err)
 		}
 		if fileInfo.IsDir() {
-			return util.ReportWarn("Cannot attach a directory")
+			return util.ReportWarn("不能附加目录")
 		}
 		if fileInfo.Size() > common.MaxAttachmentSize {
-			return util.ReportWarn("File is too big (>5mb)")
+			return util.ReportWarn("文件太大（>5MB）")
 		}
 
 		content, err := os.ReadFile(path)
@@ -8268,7 +8787,7 @@ func (m *UI) pasteTextFromClipboard() tea.Msg {
 // interpreting clipboard text as a file path.
 func (m *UI) pasteImageFromClipboard() tea.Msg {
 	if !m.currentModelSupportsImages() {
-		return util.NewWarnMsg("The current model does not support image attachments")
+		return util.NewWarnMsg("当前模型不支持图片附件")
 	}
 	imageData, err := clipboard.Read(clipboard.FormatImage)
 	if int64(len(imageData)) > common.MaxAttachmentSize {

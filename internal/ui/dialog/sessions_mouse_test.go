@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -24,6 +25,10 @@ type sessionMouseWorkspace struct {
 
 func (w *sessionMouseWorkspace) ListSessions(context.Context) ([]session.Session, error) {
 	return w.sessions, nil
+}
+
+func (w *sessionMouseWorkspace) Config() *config.Config {
+	return &config.Config{Options: &config.Options{TUI: &config.TUIOptions{}}}
 }
 
 func (w *sessionMouseWorkspace) AgentIsReady() bool {
@@ -308,6 +313,6 @@ func TestSessionFitsShortTerminal(t *testing.T) {
 	for _, h := range []int{7, 8, 9} {
 		dialog := newSessionMouseDialog(t, testSessions(5), "")
 		lines := drawFits(t, dialog, 40, h)
-		require.Contains(t, strings.Join(lines, "\n"), "esc exit", "help visible at 40x%d", h)
+		require.Contains(t, strings.Join(lines, "\n"), "esc 关闭", "help visible at 40x%d", h)
 	}
 }

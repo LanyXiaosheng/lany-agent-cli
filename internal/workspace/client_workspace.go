@@ -194,6 +194,14 @@ func (w *ClientWorkspace) CreateSession(ctx context.Context, title string) (sess
 	return protoToSession(*sess), nil
 }
 
+func (w *ClientWorkspace) ForkSession(ctx context.Context, sourceSessionID, title string) (session.Session, error) {
+	sess, err := w.client.ForkSession(ctx, w.workspaceID(), sourceSessionID, title)
+	if err != nil {
+		return session.Session{}, err
+	}
+	return protoToSession(*sess), nil
+}
+
 func (w *ClientWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
 	sess, err := w.client.GetSession(ctx, w.workspaceID(), sessionID)
 	if err != nil {
@@ -212,6 +220,10 @@ func (w *ClientWorkspace) ListSessions(ctx context.Context) ([]session.Session, 
 		sessions[i] = protoToSession(s)
 	}
 	return sessions, nil
+}
+
+func (w *ClientWorkspace) SearchSessions(ctx context.Context, query string) ([]proto.SessionSearchHit, error) {
+	return w.client.SearchSessions(ctx, w.workspaceID(), query)
 }
 
 func (w *ClientWorkspace) SaveSession(ctx context.Context, sess session.Session) (session.Session, error) {
@@ -438,6 +450,14 @@ func (w *ClientWorkspace) AgentQueuedPromptsList(sessionID string) []string {
 		return nil
 	}
 	return prompts
+}
+
+func (w *ClientWorkspace) AgentRemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	prompt, found, err := w.client.RemoveAgentSessionQueuedPrompt(context.Background(), w.workspaceID(), sessionID, index)
+	if err != nil {
+		return "", false
+	}
+	return prompt, found
 }
 
 func (w *ClientWorkspace) AgentClearQueue(sessionID string) {

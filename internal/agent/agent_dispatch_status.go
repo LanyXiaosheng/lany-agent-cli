@@ -224,7 +224,7 @@ func (c *coordinator) reconcileDispatches(ctx context.Context, agent SessionAgen
 		}
 		c.recordReport(sessionID, message.SubAgentReport{
 			Label:  label,
-			Output: "Interrupted: Crush exited while this subagent was running. Its session is kept; agent_send resumes it with its work in context.",
+			Output: "Interrupted: LANY exited while this subagent was running. Its session is kept; agent_send resumes it with its work in context.",
 			Failed: true,
 		})
 	}
@@ -341,7 +341,7 @@ func (c *coordinator) summarizeDispatch(parentSessionID string, record *dispatch
 	entry, ok := c.dispatched.Get(dispatchKey(parentSessionID, record.Label))
 	if !ok || entry.SessionID != childID {
 		if record.Open {
-			sum.State, sum.Detail = SubagentInterrupted, "Crush exited"
+			sum.State, sum.Detail = SubagentInterrupted, "LANY exited"
 		}
 		return sum
 	}

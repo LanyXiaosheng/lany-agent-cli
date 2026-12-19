@@ -45,6 +45,7 @@ func (c *errorCoordinator) IsBusy() bool                                      { 
 func (c *errorCoordinator) IsSessionBusy(string) bool                         { return false }
 func (c *errorCoordinator) QueuedPrompts(string) int                          { return 0 }
 func (c *errorCoordinator) QueuedPromptsList(string) []string                 { return nil }
+func (c *errorCoordinator) RemoveQueuedPrompt(string, int) (string, bool)     { return "", false }
 func (c *errorCoordinator) ClearQueue(string)                                 {}
 func (c *errorCoordinator) AddNote(string, string)                            {}
 func (c *errorCoordinator) Summarize(context.Context, string, string) error   { return nil }

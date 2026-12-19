@@ -332,7 +332,7 @@ func (m *Models) modelTypeRadioView(width int) string {
 	if lipgloss.Width(full) <= width {
 		return full
 	}
-	return m.renderModelTypeRadio("Large", "Small")
+	return m.renderModelTypeRadio("主力", "轻量")
 }
 
 func (m *Models) renderModelTypeRadio(largeLabel, smallLabel string) string {

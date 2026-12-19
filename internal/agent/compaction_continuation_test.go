@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"charm.land/fantasy"
+	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/stretchr/testify/require"
 )
@@ -93,7 +94,10 @@ func TestAutoSummarizeThreshold(t *testing.T) {
 			return fantasy.NewTextResponse("ok"), nil
 		})
 		agent := testSessionAgent(env, large, &finishStreamModel{text: "title"}, "system", probe)
-		agent.(*sessionAgent).autoSummarizeThreshold = tt.threshold
+		if tt.threshold > 0 {
+			threshold := tt.threshold
+			agent.(*sessionAgent).cfg = testConfigStoreWithOptions(&config.Options{AutoSummarizeThreshold: &threshold})
+		}
 
 		sess, err := env.sessions.Create(t.Context(), "session")
 		require.NoError(t, err)

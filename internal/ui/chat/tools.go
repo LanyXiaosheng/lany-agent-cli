@@ -792,9 +792,9 @@ func toolStateBlock(sty *styles.Styles, opts *ToolRenderOpts, width int, header 
 		}
 		msg = toolErrorBlock(sty, opts.Result, width, opts.ExpandedContent)
 	case ToolStatusCanceled:
-		msg = sty.Tool.StateCancelled.Render("Canceled.")
+		msg = sty.Tool.StateCancelled.Render("已取消。")
 	case ToolStatusAwaitingPermission:
-		msg = sty.Tool.StateWaiting.Render("Requesting permission...")
+		msg = sty.Tool.StateWaiting.Render("正在请求权限…")
 	case ToolStatusRunning:
 		return header, true
 	default:
@@ -1012,13 +1012,21 @@ func capLineWidths(s string, width int) string {
 	return strings.Join(lines, "\n")
 }
 
+// isNoColor reports whether c is lipgloss's placeholder for an unset
+// color. The getters return NoColor rather than nil, so nil checks alone
+// never catch an unset value.
+func isNoColor(c color.Color) bool {
+	if c == nil {
+		return true
+	}
+	_, isNo := c.(lipgloss.NoColor)
+	return isNo
+}
+
 // toolCardBg returns the elevated card surface color when background fills are active.
 func toolCardBg(sty *styles.Styles) (color.Color, bool) {
 	bg := sty.Tool.ContentLine.GetBackground()
-	if bg == nil {
-		return nil, false
-	}
-	if _, isNoColor := bg.(lipgloss.NoColor); isNoColor {
+	if isNoColor(bg) {
 		return nil, false
 	}
 	return bg, true
@@ -1026,10 +1034,8 @@ func toolCardBg(sty *styles.Styles) (color.Color, bool) {
 
 // toolCardBorderColor returns a crisp, calm border hue for embedded cards.
 func toolCardBorderColor(sty *styles.Styles, status ToolStatus) color.Color {
-	if c := sty.Tool.Body.GetBorderLeftForeground(); c != nil {
-		if _, isNo := c.(lipgloss.NoColor); !isNo {
-			return c
-		}
+	if c := sty.Tool.Body.GetBorderLeftForeground(); !isNoColor(c) {
+		return c
 	}
 	return sty.Logo.FieldColor
 }
@@ -1473,7 +1479,7 @@ func toolOutputImageContent(sty *styles.Styles, data, mediaType string) string {
 
 	return sty.Tool.Body.Render(fmt.Sprintf(
 		"%s %s %s %s",
-		sty.Tool.ResourceLoadedText.Render("Loaded Image"),
+		sty.Tool.ResourceLoadedText.Render("已加载图片"),
 		sty.Tool.ResourceLoadedIndicator.Render(styles.ArrowRightIcon),
 		sty.Tool.MediaType.Render(mediaType),
 		sty.Tool.ResourceSize.Render(sizeStr),
@@ -1484,7 +1490,7 @@ func toolOutputImageContent(sty *styles.Styles, data, mediaType string) string {
 func toolOutputSkillContent(sty *styles.Styles, name, description string) string {
 	return sty.Tool.Body.Render(fmt.Sprintf(
 		"%s %s %s %s",
-		sty.Tool.ResourceLoadedText.Render("Loaded Skill"),
+		sty.Tool.ResourceLoadedText.Render("已加载技能"),
 		sty.Tool.ResourceLoadedIndicator.Render(styles.ArrowRightIcon),
 		sty.Tool.ResourceName.Render(name),
 		sty.Tool.ResourceSize.Render(description),

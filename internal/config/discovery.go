@@ -51,20 +51,20 @@ func discoveryJobs(c *Config, known map[string]bool) []discoveryJob {
 		if !wanted {
 			continue
 		}
-			providerType := string(pc.Type)
-			if providerType == "" && discover.IsProxyGatewayType(id) {
-				providerType = strings.ToLower(id)
-			}
-			jobs = append(jobs, discoveryJob{
-				id: id,
-				cfg: discover.Config{
-					ID:           cmp.Or(pc.ID, id),
-					BaseURL:      pc.BaseURL,
-					APIKey:       pc.APIKey,
-					ExtraHeaders: pc.ExtraHeaders,
-				},
-				providerType: cmp.Or(providerType, string(catwalk.TypeCompletions)),
-			})
+		providerType := string(pc.Type)
+		if providerType == "" && discover.IsProxyGatewayType(id) {
+			providerType = strings.ToLower(id)
+		}
+		jobs = append(jobs, discoveryJob{
+			id: id,
+			cfg: discover.Config{
+				ID:           cmp.Or(pc.ID, id),
+				BaseURL:      pc.BaseURL,
+				APIKey:       pc.APIKey,
+				ExtraHeaders: pc.ExtraHeaders,
+			},
+			providerType: cmp.Or(providerType, string(catwalk.TypeCompletions)),
+		})
 	}
 	return jobs
 }

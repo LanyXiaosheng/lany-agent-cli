@@ -149,7 +149,7 @@ func (m *APIKeyInput) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// the key is saved gives way first on a short screen.
 	parts := authInputParts(t, m.input.View(), m.input.Cursor())
 	parts = append(parts,
-		authClipPart(textStyle.Width(contentWidth).Render("This will be written in your global configuration:")),
+		authClipPart(textStyle.Width(contentWidth).Render("将写入你的全局配置：")),
 		// Break the path at any character: it has no spaces to wrap at,
 		// and continuation lines must keep the padding.
 		authClipPart(textStyle.Width(contentWidth).Render(ansi.Hardwrap(config.GlobalConfigData(),

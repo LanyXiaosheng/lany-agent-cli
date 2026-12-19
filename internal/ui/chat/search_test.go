@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/message"
@@ -147,8 +148,11 @@ func TestGrepToolMessageItem_PendingPartialInputShowsCompleteFields(t *testing.T
 				Status: ToolStatusRunning,
 			}))
 
+			// The timeline row separates the tool name from its params
+			// with two cells, so compare on collapsed whitespace.
+			flat := strings.Join(strings.Fields(out), " ")
 			for _, want := range tt.contains {
-				require.Contains(t, out, want)
+				require.Contains(t, flat, want)
 			}
 			for _, notWant := range tt.missing {
 				require.NotContains(t, out, notWant)

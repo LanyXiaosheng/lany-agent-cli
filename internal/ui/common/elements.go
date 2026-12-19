@@ -67,6 +67,42 @@ type ModelContextInfo struct {
 	ModelContext   int64
 	Cost           float64
 	EstimatedUsage bool
+	// TriggerTokens is where automatic compaction starts. Zero keeps the
+	// built-in visual warning levels.
+	TriggerTokens int64
+	// ThresholdPercent is the configured auto-compaction percentage, for
+	// callers that want to describe the policy alongside the meter.
+	ThresholdPercent int
+	// AutoCompactDisabled reports that automatic compaction is off.
+	AutoCompactDisabled bool
+}
+
+// ContextUsageLevel classifies context usage: 0 normal, 1 approaching the
+// compaction trigger, 2 at or past it. A zero trigger falls back to the
+// historical 70%/85% window ratios, which also keeps the meter useful when
+// automatic compaction is disabled.
+func ContextUsageLevel(used, contextWindow, triggerTokens int64) int {
+	if contextWindow <= 0 {
+		return 0
+	}
+	if triggerTokens > 0 && triggerTokens < contextWindow {
+		if used >= triggerTokens {
+			return 2
+		}
+		if float64(used) >= float64(triggerTokens)*0.85 {
+			return 1
+		}
+		return 0
+	}
+	ratio := float64(used) / float64(contextWindow)
+	switch {
+	case ratio >= 0.85:
+		return 2
+	case ratio >= 0.70:
+		return 1
+	default:
+		return 0
+	}
 }
 
 // ModelInfo renders model information including name, provider, reasoning
@@ -105,9 +141,13 @@ func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, 
 	}
 
 	if context != nil {
-		formattedInfo := formatTokensAndCost(t, context.ContextUsed, context.ModelContext, context.Cost, context.EstimatedUsage)
+		trigger := context.TriggerTokens
+		if context.AutoCompactDisabled {
+			trigger = 0
+		}
+		formattedInfo := formatTokensAndCostWithTrigger(t, context.ContextUsed, context.ModelContext, context.Cost, context.EstimatedUsage, trigger)
 		parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(formattedInfo))
-		if bar := formatContextBar(t, context.ContextUsed, context.ModelContext, min(28, max(8, width-2))); bar != "" {
+		if bar := formatContextBarWithTrigger(t, context.ContextUsed, context.ModelContext, trigger, min(28, max(8, width-2))); bar != "" {
 			parts = append(parts, lipgloss.NewStyle().PaddingLeft(2).Render(bar))
 		}
 	}
@@ -136,6 +176,13 @@ func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, 
 // formatTokensAndCost formats token usage and cost with appropriate units
 // (K/M) and percentage of context window.
 func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost float64, estimated bool) string {
+	return formatTokensAndCostWithTrigger(t, tokens, contextWindow, cost, estimated, 0)
+}
+
+// formatTokensAndCostWithTrigger is formatTokensAndCost with a compaction
+// trigger that colors the percentage and glyph as the session approaches it.
+// A zero trigger keeps the legacy >80% glyph and neutral percentage color.
+func formatTokensAndCostWithTrigger(t *styles.Styles, tokens, contextWindow int64, cost float64, estimated bool, triggerTokens int64) string {
 	var formattedTokens string
 	switch {
 	case tokens >= 1_000_000:
@@ -165,9 +212,18 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 	if estimated {
 		percentageText = "~" + percentageText
 	}
-	formattedPercentage := t.ModelInfo.TokenPercentage.Render(percentageText)
+	percentageStyle := t.ModelInfo.TokenPercentage
+	if triggerTokens > 0 {
+		switch ContextUsageLevel(tokens, contextWindow, triggerTokens) {
+		case 2:
+			percentageStyle = percentageStyle.Foreground(t.Tool.IconError.GetForeground())
+		case 1:
+			percentageStyle = percentageStyle.Foreground(t.Tool.IconCancelled.GetForeground())
+		}
+	}
+	formattedPercentage := percentageStyle.Render(percentageText)
 	formattedTokens = fmt.Sprintf("%s %s", formattedPercentage, formattedTokens)
-	if percentage > 80 {
+	if (triggerTokens > 0 && ContextUsageLevel(tokens, contextWindow, triggerTokens) > 0) || percentage > 80 {
 		formattedTokens = fmt.Sprintf("%s %s", nerdfont.Glyph(styles.LSPWarningIcon, "W"), formattedTokens)
 	}
 
@@ -176,6 +232,12 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 
 // formatContextBar renders a slim visual progress bar showing context window usage.
 func formatContextBar(t *styles.Styles, tokens, contextWindow int64, barWidth int) string {
+	return formatContextBarWithTrigger(t, tokens, contextWindow, 0, barWidth)
+}
+
+// formatContextBarWithTrigger renders the context bar colored by how close
+// the session is to the compaction trigger.
+func formatContextBarWithTrigger(t *styles.Styles, tokens, contextWindow, triggerTokens int64, barWidth int) string {
 	if contextWindow <= 0 || barWidth <= 0 {
 		return ""
 	}
@@ -193,9 +255,10 @@ func formatContextBar(t *styles.Styles, tokens, contextWindow int64, barWidth in
 	empty := barWidth - filled
 
 	fillColor := t.Logo.TitleColorB
-	if ratio >= 0.85 {
+	switch ContextUsageLevel(tokens, contextWindow, triggerTokens) {
+	case 2:
 		fillColor = t.Tool.IconError.GetForeground()
-	} else if ratio >= 0.70 {
+	case 1:
 		fillColor = t.Tool.IconCancelled.GetForeground()
 	}
 	emptyColor := t.Logo.FieldColor

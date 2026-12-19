@@ -583,7 +583,7 @@ func TestToggleSidebarKeyBinding(t *testing.T) {
 	for _, b := range u.ShortHelp() {
 		shortHelp = append(shortHelp, b.Help().Desc)
 	}
-	require.Contains(t, shortHelp, "toggle sidebar")
+	require.Contains(t, shortHelp, "侧边栏")
 
 	var fullHelp []string
 	for _, row := range u.FullHelp() {
@@ -591,7 +591,7 @@ func TestToggleSidebarKeyBinding(t *testing.T) {
 			fullHelp = append(fullHelp, b.Help().Desc)
 		}
 	}
-	require.Contains(t, fullHelp, "toggle sidebar")
+	require.Contains(t, fullHelp, "侧边栏")
 }
 
 func TestInitializeHelpListsQuitOnce(t *testing.T) {
@@ -605,7 +605,7 @@ func TestInitializeHelpListsQuitOnce(t *testing.T) {
 	quits := func(binds []key.Binding) int {
 		n := 0
 		for _, b := range binds {
-			if b.Help().Desc == "quit" {
+			if b.Help().Desc == "退出" {
 				n++
 			}
 		}
@@ -1204,8 +1204,8 @@ func TestStatusModeBadge(t *testing.T) {
 	}{
 		{"code", uiInputModeCode, permission.PermissionModeNormal, ""},
 		{"yolo", uiInputModeCode, permission.PermissionModeYolo, "YOLO"},
-		{"sysadmin", uiInputModeCode, permission.PermissionModeSysadmin, "SYSADMIN"},
-		{"plan wins", uiInputModePlan, permission.PermissionModeSysadmin, "PLAN"},
+		{"sysadmin", uiInputModeCode, permission.PermissionModeSysadmin, "超管"},
+		{"plan wins", uiInputModePlan, permission.PermissionModeSysadmin, "规划"},
 	} {
 		s.SetMode(tc.mode, tc.perm)
 		require.Equal(t, tc.badge, strings.TrimSpace(ansi.Strip(s.modeBadge())), tc.name)
@@ -1215,7 +1215,7 @@ func TestStatusModeBadge(t *testing.T) {
 	// by a caret that points down, or up at the menu while it is open.
 	s.SetMode(uiInputModeCode, permission.PermissionModeNormal)
 	s.SetModeMenu(true, false)
-	require.Equal(t, "▼ NORMAL", strings.TrimSpace(ansi.Strip(s.modeBadge())))
+	require.Equal(t, "▼ 标准", strings.TrimSpace(ansi.Strip(s.modeBadge())))
 	s.SetMode(uiInputModeCode, permission.PermissionModeYolo)
 	s.SetModeMenu(true, true)
 	require.Equal(t, "▲ YOLO", strings.TrimSpace(ansi.Strip(s.modeBadge())))

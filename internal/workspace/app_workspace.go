@@ -53,12 +53,20 @@ func (w *AppWorkspace) CreateSession(ctx context.Context, title string) (session
 	return w.app.CreateSession(ctx, title)
 }
 
+func (w *AppWorkspace) ForkSession(ctx context.Context, sourceSessionID, title string) (session.Session, error) {
+	return w.app.ForkSession(ctx, sourceSessionID, title)
+}
+
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
 	return w.app.Sessions.Get(ctx, sessionID)
 }
 
 func (w *AppWorkspace) ListSessions(ctx context.Context) ([]session.Session, error) {
 	return w.app.Sessions.List(ctx)
+}
+
+func (w *AppWorkspace) SearchSessions(ctx context.Context, query string) ([]proto.SessionSearchHit, error) {
+	return w.app.SearchSessions(ctx, query)
 }
 
 func (w *AppWorkspace) SaveSession(ctx context.Context, sess session.Session) (session.Session, error) {
@@ -236,6 +244,13 @@ func (w *AppWorkspace) AgentQueuedPromptsList(sessionID string) []string {
 		return nil
 	}
 	return w.app.Agent().QueuedPromptsList(sessionID)
+}
+
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	if w.app.Agent() == nil {
+		return "", false
+	}
+	return w.app.Agent().RemoveQueuedPrompt(sessionID, index)
 }
 
 func (w *AppWorkspace) AgentClearQueue(sessionID string) {
@@ -482,15 +497,27 @@ func (w *AppWorkspace) SetProviderAPIKey(scope config.Scope, providerID string, 
 }
 
 func (w *AppWorkspace) SetConfigField(scope config.Scope, key string, value any) error {
-	return w.store.SetConfigField(scope, key, value)
+	if err := w.store.SetConfigField(scope, key, value); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) SetConfigFields(scope config.Scope, fields map[string]any) error {
-	return w.store.SetConfigFields(scope, fields)
+	if err := w.store.SetConfigFields(scope, fields); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) RemoveConfigField(scope config.Scope, key string) error {
-	return w.store.RemoveConfigField(scope, key)
+	if err := w.store.RemoveConfigField(scope, key); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) ImportCopilot() (*oauth.Token, bool) {

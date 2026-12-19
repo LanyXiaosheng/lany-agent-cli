@@ -57,7 +57,14 @@ func TestUserMessagePreservesSingleLineBreaks(t *testing.T) {
 
 	var got []string
 	for _, l := range lines {
-		if l != "" {
+		// The turn anchor prefixes every row; drop it to compare the
+		// user's own text. An anchor-only row is the blank line.
+		if _, rest, ok := strings.Cut(l, "›"); ok {
+			l = rest
+		} else {
+			l = strings.TrimPrefix(l, "┃")
+		}
+		if l = strings.TrimSpace(l); l != "" {
 			got = append(got, l)
 		}
 	}
@@ -67,7 +74,7 @@ func TestUserMessagePreservesSingleLineBreaks(t *testing.T) {
 	// The blank line the user typed between "b" and "c" must survive as a
 	// paragraph break, so this is not merely "everything got hard-wrapped".
 	joined := strings.Join(lines, "\n")
-	require.Contains(t, joined, "b\n\nc",
+	require.Contains(t, joined, "b\n┃\n┃    c",
 		"the blank line between paragraphs must be preserved")
 }
 

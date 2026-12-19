@@ -619,7 +619,7 @@ func TestPermissionWaitShowsOneStatus(t *testing.T) {
 	m.Update(neutralMsg{})
 
 	out := ansi.Strip(tool.Render(100))
-	require.Contains(t, out, "Requesting permission...")
+	require.Contains(t, out, "正在请求权限…")
 	require.NotContains(t, out, "took", "the wait is not run time")
 	require.Nil(t, m.chat.MessageItem(chat.PendingAssistantID), "no Running line under the prompt")
 

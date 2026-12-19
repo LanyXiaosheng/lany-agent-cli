@@ -115,8 +115,8 @@ func NewViewTool(
 				return fantasy.NewTextErrorResponse("file_path is required"), nil
 			}
 
-			// Handle builtin skill files (crush: prefix).
-			if strings.HasPrefix(params.FilePath, skills.BuiltinPrefix) {
+			// Handle builtin skill files (lany: prefix, plus legacy crush:).
+			if skills.IsBuiltinPath(params.FilePath) {
 				resp, err := readBuiltinFile(params, skillTracker)
 				return resp, err
 			}
@@ -434,7 +434,7 @@ func isInSkillsPath(filePath string, skillsRoots []string) bool {
 
 // readBuiltinFile reads a file from the embedded builtin skills filesystem.
 func readBuiltinFile(params ViewParams, skillTracker *skills.Tracker) (fantasy.ToolResponse, error) {
-	embeddedPath := "builtin/" + strings.TrimPrefix(params.FilePath, skills.BuiltinPrefix)
+	embeddedPath := skills.BuiltinFSPath(params.FilePath)
 	builtinFS := skills.BuiltinFS()
 
 	data, err := fs.ReadFile(builtinFS, embeddedPath)

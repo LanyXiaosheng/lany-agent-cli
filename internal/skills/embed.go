@@ -5,11 +5,41 @@ import (
 	"io/fs"
 	"log/slog"
 	"path/filepath"
+	"strings"
 )
 
 // BuiltinPrefix is the path prefix for builtin skill files. It is used by
 // the View tool to distinguish embedded files from disk files.
-const BuiltinPrefix = "crush://skills/"
+const BuiltinPrefix = "lany://skills/"
+
+// LegacyBuiltinPrefix is the pre-rename prefix, still accepted by the View
+// tool so sessions recorded with older prompts keep working.
+const LegacyBuiltinPrefix = "crush://skills/"
+
+// IsBuiltinPath reports whether filePath addresses an embedded builtin skill
+// file, accepting both the current and legacy prefixes.
+func IsBuiltinPath(filePath string) bool {
+	return strings.HasPrefix(filePath, BuiltinPrefix) ||
+		strings.HasPrefix(filePath, LegacyBuiltinPrefix)
+}
+
+// BuiltinFSPath maps a builtin skill location to its path inside the embedded
+// filesystem. Legacy prefixes and pre-rename skill directories are normalized.
+func BuiltinFSPath(filePath string) string {
+	rel := filePath
+	if rest, ok := strings.CutPrefix(rel, BuiltinPrefix); ok {
+		rel = rest
+	} else if rest, ok := strings.CutPrefix(rel, LegacyBuiltinPrefix); ok {
+		rel = rest
+	}
+	switch {
+	case rel == "crush-config" || strings.HasPrefix(rel, "crush-config/"):
+		rel = "lany-config" + strings.TrimPrefix(rel, "crush-config")
+	case rel == "crush-hooks" || strings.HasPrefix(rel, "crush-hooks/"):
+		rel = "lany-hooks" + strings.TrimPrefix(rel, "crush-hooks")
+	}
+	return "builtin/" + rel
+}
 
 //go:embed builtin/*
 var builtinFS embed.FS
@@ -54,9 +84,9 @@ func DiscoverBuiltinWithStates() ([]*Skill, []*SkillState) {
 			return nil
 		}
 
-		// Set paths using the crush prefix. Strip the leading "builtin/"
+		// Set paths using the lany prefix. Strip the leading "builtin/"
 		// so the path is relative to the embedded root
-		// (e.g., "crush://skills/crush-config/SKILL.md").
+		// (e.g., "lany://skills/lany-config/SKILL.md").
 		relPath, _ := filepath.Rel("builtin", path)
 		relPath = filepath.ToSlash(relPath)
 		skill.SkillFilePath = BuiltinPrefix + relPath

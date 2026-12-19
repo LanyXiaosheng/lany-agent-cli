@@ -1326,6 +1326,31 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Completions.Focused = base.Background(o.primary).Foreground(o.onPrimary)
 	s.Completions.Match = base.Underline(true)
 
+	// Slash card styles. The card is a distinctly primary-tinted panel with
+	// lighter tinted header and secondary-tinted footer bands. The selected
+	// row adds a stronger primary tint behind a primary accent bar, while
+	// skill and action accents use secondary and accent colors respectively.
+	completionCardBg := blendTint(o.primary, o.bgBase, 0.12)
+	completionSelectedBg := blendTint(o.primary, completionCardBg, 0.18)
+	s.Completions.Card = base.Background(completionCardBg).Foreground(o.fgBase)
+	s.Completions.CardHeader = base.Background(blendTint(o.primary, completionCardBg, 0.22)).Foreground(o.fgBase)
+	s.Completions.CardFooter = base.Background(blendTint(o.secondary, completionCardBg, 0.10)).Foreground(o.fgBase)
+	s.Completions.Border = lipgloss.NewStyle().Foreground(blendTint(o.primary, completionCardBg, 0.65))
+	s.Completions.Title = lipgloss.NewStyle().Foreground(o.primary).Bold(true)
+	s.Completions.TitleInfo = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Completions.Section = lipgloss.NewStyle().Foreground(o.fgSubtle).Bold(true)
+	s.Completions.Divider = lipgloss.NewStyle().Foreground(blendTint(o.primary, completionCardBg, 0.25))
+	s.Completions.Name = lipgloss.NewStyle().Foreground(o.fgBase).Bold(true)
+	s.Completions.Hint = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Completions.Description = lipgloss.NewStyle().Foreground(o.fgSubtle)
+	s.Completions.Accent = lipgloss.NewStyle().Foreground(o.primary).Bold(true)
+	s.Completions.Skill = lipgloss.NewStyle().Foreground(o.secondary).Bold(true)
+	s.Completions.Action = s.Completions.Accent
+	s.Completions.SelectedRow = lipgloss.NewStyle().Background(completionSelectedBg)
+	s.Completions.FooterKey = lipgloss.NewStyle().Foreground(o.primary).Bold(true).
+		Background(blendTint(o.primary, completionCardBg, 0.16)).Padding(0, 1)
+	s.Completions.FooterDesc = lipgloss.NewStyle().Foreground(o.fgSubtle)
+
 	// Attachments styles
 	// The icon fill stays clear of the colors the mode badges use, so the
 	// chips don't read as one of them.

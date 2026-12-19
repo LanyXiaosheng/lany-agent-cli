@@ -14,12 +14,12 @@ disk.
 <code-group>
 
 ```bash title="crushrc"
-option disable-skill crush-config
+option disable-skill lany-config
 ```
 
 ```json title="crush.json"
 {
-  "options": { "disabled_skills": ["crush-config"] }
+  "options": { "disabled_skills": ["lany-config"] }
 }
 ```
 
@@ -31,6 +31,11 @@ Crush supports the [Agent Skills](https://agentskills.io) open standard for
 extending agent capabilities with reusable skill packages. Skills are folders
 containing a `SKILL.md` file with instructions that Crush can discover and
 activate on demand.
+
+Keep each skill's `description` trigger-focused: the model sees it in the
+available-skills prompt, and descriptions are capped at 200 runes there. Put
+the words a user would say to invoke the skill near the start of the
+description.
 
 The global paths we looks for skills are:
 
@@ -102,24 +107,28 @@ mv _temp/skills/* . ; rm -r -force _temp
 
 #### User-Invocable Skills
 
-Skills can be made invocable as commands from the commands palette
-(<kbd>ctrl+p</kbd>). Add `user-invocable: true` to the skill's YAML
-frontmatter:
+Skills are invocable as slash commands by default; set `user-invocable: false`
+to hide a skill from user invocation. Invoke one inline by typing
+`/skill-name` at the start of a prompt (with optional arguments, e.g.
+`/code-review src/app.go`). The `/` completion popup groups built-in slash
+commands (`/clear`, `/compact [instructions]`, `/context`, `/usage`, `/model`,
+`/effort`, `/plan`, `/mode`, `/sessions`, `/mcp`, `/skills`, `/theme`) and
+user-invocable skills under separate sections as you type; selecting an entry
+inserts `/name ` into the prompt. Non-user-invocable skills are omitted from
+the popup and are not resolved from slash prompts. When a skill or custom
+command has the same name as a built-in command, the user-defined command
+wins and the built-in is hidden and shadowed.
 
-```yaml
----
-name: my-hot-skill
-description: A skill that can be invoked as a command.
-user-invocable: true
----
-```
-
-User-invocable skills appear in the commands palette with a `user:` or `project:` prefix:
+Skills are also listed in the commands palette (<kbd>ctrl+p</kbd>) with a
+`user:` or `project:` prefix:
 
 - Skills from global directories show as `user:skill-name`
 - Skills from project directories show as `project:skill-name`
 
 When invoked, the skill's instructions are loaded into the conversation context.
+`$ARGUMENTS` in the skill body is replaced by the user's arguments; otherwise
+the text is appended as the skill's arguments. Optional `argument-hint` text is
+shown alongside the skill in the `/` completion popup.
 
 To prevent the model from auto-triggering a skill (while still allowing user invocation), add `disable-model-invocation: true`:
 
@@ -127,7 +136,6 @@ To prevent the model from auto-triggering a skill (while still allowing user inv
 ---
 name: my-skill
 description: Only invocable by users, not the model.
-user-invocable: true
 disable-model-invocation: true
 ---
 ```

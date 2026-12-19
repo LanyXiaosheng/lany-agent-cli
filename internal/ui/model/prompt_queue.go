@@ -65,6 +65,15 @@ func (q *promptQueue) ClearServer() {
 	q.SetFetched(nil)
 }
 
+// RemoveFetched drops one server item after a removal succeeded so the pill
+// updates before the next fetch lands.
+func (q *promptQueue) RemoveFetched(index int) {
+	if index < 0 || index >= len(q.fetched) {
+		return
+	}
+	q.fetched = slices.Delete(slices.Clone(q.fetched), index, index+1)
+}
+
 // Add records a prompt being submitted behind a busy turn and returns its id.
 func (q *promptQueue) Add(prompt string) uint64 {
 	q.nextID++

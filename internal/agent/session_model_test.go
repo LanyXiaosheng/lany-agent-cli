@@ -292,7 +292,7 @@ func TestTaskAgentToolsUseSubAgentModel(t *testing.T) {
 	require.Contains(t, bash.Info().Description, "Assisted-by: Crush:mock-reasoner")
 }
 
-// A run publishes its call model, which crush_info reads per call.
+// A run publishes its call model, which lany_info reads per call.
 func TestRunPublishesCallModelToToolContext(t *testing.T) {
 	t.Parallel()
 	env := testEnv(t)

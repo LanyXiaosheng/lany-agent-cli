@@ -54,3 +54,5 @@ func (m *MockPermissionService) ActiveRequests() []permission.PermissionRequest 
 }
 
 func (m *MockPermissionService) SetSessionScope(scope permission.SessionScope) {}
+
+func (m *MockPermissionService) SetAllowedTools(tools []string) {}

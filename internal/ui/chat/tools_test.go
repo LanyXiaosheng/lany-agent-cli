@@ -124,12 +124,12 @@ func TestToolErrorWrapsWhenExpanded(t *testing.T) {
 	// A short error that merely wraps shows in full even when collapsed.
 	collapsed := ansi.Strip(toolErrorBlock(&sty, result, width, false))
 	require.Contains(t, collapsed, "third line")
-	require.NotContains(t, collapsed, "lines hidden")
+	require.NotContains(t, collapsed, "已折叠")
 
 	// A long one collapses to the usual output height.
 	long := &message.ToolResult{Content: strings.Repeat("line\n", responseContextHeight+5) + "last line"}
 	collapsed = ansi.Strip(toolErrorBlock(&sty, long, width, false))
-	require.Contains(t, collapsed, "lines hidden")
+	require.Contains(t, collapsed, "已折叠")
 	require.NotContains(t, collapsed, "last line")
 	require.Contains(t, ansi.Strip(toolErrorBlock(&sty, long, width, true)), "last line")
 

@@ -53,8 +53,11 @@ Thumbs.db
 /lany-agent-cli
 /tmp/
 
+# 本地笔记（不提交）
+/local-notes/
+
 manpages/
-completions/
+/completions/
 .prettierignore
 .task
 /docs-site

@@ -9,7 +9,7 @@ import (
 
 // RefreshSkills rebuilds the active skill list from the config's
 // disabled skills and the repository-scoped overrides, so slash
-// commands, skill attach, crush_info and the load tracker follow a
+// commands, skill attach, lany_info and the load tracker follow a
 // toggle without a restart.
 func (app *App) RefreshSkills(ctx context.Context) error {
 	repoDisabled, err := app.Sessions.SkillsDisabled(ctx)

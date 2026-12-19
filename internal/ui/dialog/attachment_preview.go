@@ -140,7 +140,7 @@ func (p *AttachmentPreview) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		p.viewport.SetHeight(height)
 		body = joinScrollbar(t, p.viewport.View(), height, p.viewport.TotalLineCount(), height, p.viewport.YOffset())
 	default:
-		body = t.Dialog.SecondaryText.Render("No preview for this file.")
+		body = t.Dialog.SecondaryText.Render("该文件暂无预览。")
 	}
 
 	rc.Width = width + frame

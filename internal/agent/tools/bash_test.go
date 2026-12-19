@@ -44,6 +44,8 @@ func (m *mockBashPermissionService) ActiveRequests() []permission.PermissionRequ
 
 func (m *mockBashPermissionService) SetSessionScope(scope permission.SessionScope) {}
 
+func (m *mockBashPermissionService) SetAllowedTools(tools []string) {}
+
 func (m *mockBashPermissionService) SetSkipRequests(skip bool) {}
 
 func (m *mockBashPermissionService) SkipRequests() bool {
@@ -156,6 +158,8 @@ func (m *recordingPermissionService) ActiveRequests() []permission.PermissionReq
 }
 
 func (m *recordingPermissionService) SetSessionScope(scope permission.SessionScope) {}
+
+func (m *recordingPermissionService) SetAllowedTools(tools []string) {}
 
 func (m *recordingPermissionService) SetSkipRequests(skip bool) {}
 

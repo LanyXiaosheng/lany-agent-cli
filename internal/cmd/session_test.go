@@ -29,7 +29,7 @@ func TestSessionSetupFromSubdirectoryUsesProjectDataDir(t *testing.T) {
 	gitInit := exec.CommandContext(t.Context(), "git", "init", "-q")
 	gitInit.Dir = root
 	require.NoError(t, gitInit.Run())
-	require.NoError(t, os.Mkdir(filepath.Join(root, ".crush"), 0o700))
+	require.NoError(t, os.Mkdir(filepath.Join(root, ".lany"), 0o700))
 	sub := filepath.Join(root, "sub")
 	require.NoError(t, os.Mkdir(sub, 0o755))
 	t.Chdir(sub)
@@ -39,8 +39,8 @@ func TestSessionSetupFromSubdirectoryUsesProjectDataDir(t *testing.T) {
 	require.NoError(t, err)
 	defer cleanup()
 
-	require.Equal(t, filepath.Join(root, ".crush"), svc.Config().Options.DataDirectory)
-	require.NoDirExists(t, filepath.Join(sub, ".crush"))
+	require.Equal(t, filepath.Join(root, ".lany"), svc.Config().Options.DataDirectory)
+	require.NoDirExists(t, filepath.Join(sub, ".lany"))
 }
 
 // vacuumProject sets up a project for session vacuum and returns its root.
@@ -57,7 +57,7 @@ func vacuumProject(t *testing.T) string {
 	gitInit := exec.CommandContext(t.Context(), "git", "init", "-q")
 	gitInit.Dir = root
 	require.NoError(t, gitInit.Run())
-	require.NoError(t, os.Mkdir(filepath.Join(root, ".crush"), 0o700))
+	require.NoError(t, os.Mkdir(filepath.Join(root, ".lany"), 0o700))
 	t.Chdir(root)
 
 	sessionVacuumCmd.SetContext(t.Context())
@@ -73,7 +73,7 @@ func TestSessionVacuumReportsSizes(t *testing.T) {
 	require.NoError(t, runSessionVacuum(sessionVacuumCmd, nil))
 
 	require.Regexp(t, `^Compacting database \(.+\)\.\.\.\nCompacted database: .+ -> .+\n$`, stderr.String())
-	require.FileExists(t, filepath.Join(root, ".crush", "crush.db"))
+	require.FileExists(t, filepath.Join(root, ".lany", "crush.db"))
 }
 
 // TestSessionVacuumRefusesServerOwnedDataDir covers vacuuming under a
@@ -81,14 +81,14 @@ func TestSessionVacuumReportsSizes(t *testing.T) {
 // the data directory lock, which the vacuum must respect.
 func TestSessionVacuumRefusesServerOwnedDataDir(t *testing.T) {
 	root := vacuumProject(t)
-	release, err := lock.TryFile(filepath.Join(root, ".crush", "crush.lock"))
+	release, err := lock.TryFile(filepath.Join(root, ".lany", "crush.lock"))
 	require.NoError(t, err)
 	t.Cleanup(release)
 
 	err = runSessionVacuum(sessionVacuumCmd, nil)
 
 	require.ErrorIs(t, err, db.ErrDataDirLocked)
-	require.NoFileExists(t, filepath.Join(root, ".crush", "crush.db"))
+	require.NoFileExists(t, filepath.Join(root, ".lany", "crush.db"))
 }
 
 // TestSessionVacuumRefusesClientServerMode covers vacuuming a database that
@@ -100,7 +100,7 @@ func TestSessionVacuumRefusesClientServerMode(t *testing.T) {
 	err := runSessionVacuum(sessionVacuumCmd, nil)
 
 	require.ErrorContains(t, err, "client/server mode")
-	require.NoFileExists(t, filepath.Join(root, ".crush", "crush.db"))
+	require.NoFileExists(t, filepath.Join(root, ".lany", "crush.db"))
 }
 
 // TestUseClientServer_HostFlag covers --host being ignored unless

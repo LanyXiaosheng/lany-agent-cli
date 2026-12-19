@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// defaultPaletteMap returns charmtone-panther's resolved palette the way a
+// defaultPaletteMap returns the default theme's resolved palette the way a
 // host would send it: theme-file keys mapped to "#rrggbb".
 func defaultPaletteMap(t *testing.T) map[string]string {
 	t.Helper()
-	p, err := ThemePalette("charmtone-panther")
+	p, err := ThemePalette(DefaultThemeName)
 	require.NoError(t, err)
 	m := map[string]string{}
 	for _, f := range PaletteFields() {
@@ -27,16 +27,16 @@ func defaultPaletteMap(t *testing.T) map[string]string {
 	return m
 }
 
-func TestHostThemeStyles_EmptyThemeIsCharmtone(t *testing.T) {
+func TestHostThemeStyles_EmptyThemeIsDefault(t *testing.T) {
 	t.Parallel()
 
 	s, err := HostThemeStyles("", nil, nil)
 	require.NoError(t, err)
-	builtin := CharmtonePantera()
-	require.Equal(t, "#201f26", *hex(s.Background))
+	builtin := LanyAurora()
+	require.Equal(t, "#0d1117", *hex(s.Background))
 	require.Equal(t, *hex(builtin.WorkingGradFromColor), *hex(s.WorkingGradFromColor))
 	// The pristine built-in keeps its hardcoded overrides.
-	require.Equal(t, *hex(tone.Bengal), *s.Markdown.CodeBlock.Chroma.CommentPreproc.Color)
+	require.Equal(t, *builtin.Markdown.CodeBlock.Chroma.CommentPreproc.Color, *s.Markdown.CodeBlock.Chroma.CommentPreproc.Color)
 	require.Equal(t, builtin.ChromaTheme(), s.ChromaTheme())
 }
 
@@ -47,7 +47,7 @@ func TestHostThemeStyles_DefaultPaletteKeepsBuiltinLook(t *testing.T) {
 	// default look, overrides included.
 	s, err := HostThemeStyles("", defaultPaletteMap(t), nil)
 	require.NoError(t, err)
-	builtin := CharmtonePantera()
+	builtin := LanyAurora()
 	require.Equal(t, builtin.ChromaTheme(), s.ChromaTheme())
 	require.Equal(t, builtin.Markdown.Link.Color, s.Markdown.Link.Color)
 	require.Equal(t, *hex(builtin.Background), *hex(s.Background))
@@ -71,14 +71,14 @@ func TestHostThemeStyles_Palette(t *testing.T) {
 	require.Equal(t, *hex(tone.Butter), *hex(s.TextSelection.GetForeground()))
 	require.Equal(t, "#ffffff", *hex(s.Background))
 	// Colors left out come from the base.
-	require.Equal(t, *hex(tone.Dolly), *hex(s.WorkingGradToColor))
+	builtin := LanyAurora()
+	require.Equal(t, *hex(builtin.WorkingGradToColor), *hex(s.WorkingGradToColor))
 
 	// Diff backgrounds are re-derived from the host's bg_base.
-	builtin := CharmtonePantera()
 	require.NotEqual(t, *hex(builtin.Diff.InsertLine.Code.GetBackground()), *hex(s.Diff.InsertLine.Code.GetBackground()))
 
 	// A modified palette is token driven: no hardcoded built-in overrides.
-	require.NotEqual(t, *hex(tone.Bengal), *s.Markdown.CodeBlock.Chroma.CommentPreproc.Color)
+	require.NotEqual(t, *builtin.Markdown.CodeBlock.Chroma.Keyword.Color, *s.Markdown.CodeBlock.Chroma.Keyword.Color)
 }
 
 func TestHostThemeStyles_Syntax(t *testing.T) {
@@ -112,7 +112,7 @@ func TestHostThemeStyles_Syntax(t *testing.T) {
 
 	// Tokens the host leaves out keep the base's colors, built-in
 	// overrides included, since the palette is untouched.
-	require.Equal(t, *hex(tone.Bengal), *c.CommentPreproc.Color)
+	require.Equal(t, *LanyAurora().Markdown.CodeBlock.Chroma.CommentPreproc.Color, *c.CommentPreproc.Color)
 }
 
 func TestHostThemeStyles_RejectsInvalidColors(t *testing.T) {

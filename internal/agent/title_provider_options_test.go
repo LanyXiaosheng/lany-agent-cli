@@ -32,11 +32,20 @@ var qwenTitleModelCfg = config.SelectedModel{
 
 // titleTestProviderConfig is a known custom provider: openai-compat under
 // the hood, on the path of getProviderOptions that keeps a user's extra_body.
+// It picks a plain OpenAI-compatible type rather than whichever type sorts
+// first, because the local proxy gateways (magpie, cc-switch) are not
+// openai-compat and their position in that list is not stable.
 func titleTestProviderConfig(t *testing.T) config.ProviderConfig {
 	t.Helper()
 	types := discover.RegisteredProviderTypes()
 	require.NotEmpty(t, types, "expected registered custom provider types")
-	return config.ProviderConfig{ID: "qwen", Type: catwalk.Type(types[0])}
+	for _, providerType := range types {
+		if !discover.IsProxyGatewayType(providerType) {
+			return config.ProviderConfig{ID: "qwen", Type: catwalk.Type(providerType)}
+		}
+	}
+	t.Fatalf("expected at least one non-gateway custom provider type, got %v", types)
+	return config.ProviderConfig{}
 }
 
 // chatTemplateKwargs returns the chat_template_kwargs the openai-compat

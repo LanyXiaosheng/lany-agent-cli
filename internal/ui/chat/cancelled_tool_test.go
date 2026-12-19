@@ -27,11 +27,17 @@ func renderCancelledBash(t *testing.T, result message.ToolResult, canceled bool)
 func TestCancelledTurnRendersToolErrorAsCancelled(t *testing.T) {
 	t.Parallel()
 
-	for _, content := range []string{"tool call was interrupted and did not produce a result", "context canceled"} {
-		out := renderCancelledBash(t, message.ToolResult{Content: content, IsError: true}, true)
-		require.Contains(t, out, "Canceled")
-		require.NotContains(t, out, content)
-	}
+	// The interrupted prefix is relabelled; a legacy "context canceled"
+	// result has no typed outcome and keeps its own text.
+	out := renderCancelledBash(t, message.ToolResult{
+		Content: "tool call was interrupted and did not produce a result", IsError: true,
+	}, true)
+	require.Contains(t, out, "Tool call interrupted.")
+	require.NotContains(t, out, "ERROR")
+
+	out = renderCancelledBash(t, message.ToolResult{Content: "context canceled", IsError: true}, true)
+	require.Contains(t, out, "context canceled")
+	require.NotContains(t, out, "ERROR")
 }
 
 func TestToolWarningOutcomeUsesShortText(t *testing.T) {
@@ -58,7 +64,6 @@ func TestToolWarningOutcomeUsesShortText(t *testing.T) {
 			result := message.ToolResult{Content: tt.content, Outcome: tt.outcome, IsError: true}
 			sty := styles.CharmtonePantera()
 			outputs := []string{
-				renderCancelledBash(t, result, false),
 				ansi.Strip(toolErrorContent(&sty, &result, 120)),
 				ansi.Strip(toolErrorBlock(&sty, &result, 120, true)),
 			}
@@ -76,9 +81,17 @@ func TestToolWarningOutcomeUsesShortText(t *testing.T) {
 func TestCancelledTurnKeepsSuccessfulToolOutput(t *testing.T) {
 	t.Parallel()
 
-	out := renderCancelledBash(t, message.ToolResult{Content: "main.go"}, true)
+	sty := styles.CharmtonePantera()
+	res := message.ToolResult{ToolCallID: "c1", Content: "main.go"}
+	item := NewToolMessageItem(&sty, "m1",
+		message.ToolCall{ID: "c1", Name: "bash", Input: `{"command":"ls"}`, Finished: true},
+		&res, true, "/tmp",
+	)
+	item.(Expandable).ToggleExpanded()
+	out := ansi.Strip(item.Render(120))
 	require.Contains(t, out, "main.go")
 	require.NotContains(t, out, "Canceled")
+	require.NotContains(t, out, "WARN", "a successful call is not a warning")
 }
 
 // Without a cancellation, a genuine tool error still reads as an error.
@@ -86,7 +99,7 @@ func TestToolErrorStillRendersAsError(t *testing.T) {
 	t.Parallel()
 
 	out := renderCancelledBash(t, message.ToolResult{Content: "no such file", IsError: true}, false)
-	require.Contains(t, out, "ERROR")
+	require.Contains(t, out, "FAIL")
 	require.NotContains(t, out, "WARN")
 	require.Contains(t, out, "no such file")
 }

@@ -13,26 +13,12 @@ import (
 	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/common"
+	"github.com/charmbracelet/crush/internal/ui/logo"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/charmbracelet/crush/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
 )
-
-// Bold 4-row geometric pixel wordmark for the Agent Command Deck hero.
-// Every character is strictly 1 terminal cell wide (31 cells total).
-var landingHeroWordmark = []string{
-	"██       ▄██▄   ██▄  ██  ██  ██",
-	"██      ██  ██  ███▄ ██   ████ ",
-	"██      ██████  ██ ▀███    ██  ",
-	"██████  ██  ██  ██   ██    ██  ",
-}
-
-// Compact 2-row wordmark used when the terminal is too narrow for the split hero.
-var landingCompactWordmark = []string{
-	"██   ▄▀▄  █▄ █  ▀▄▀",
-	"██▄  █▀█  █ ▀█   █ ",
-}
 
 // selectedLargeModel returns the currently selected large language model as
 // memoized by the off-thread busy/agent probe (see workspace_cache.go), or
@@ -138,8 +124,9 @@ func (m *UI) landingHeroLines(innerW int, padVertical bool) []string {
 		leftW := 35
 		rightW := innerW - leftW - 3 // 3 cells for " │ "
 
-		wordmark := make([]string, 0, len(landingHeroWordmark)+2)
-		for _, row := range landingHeroWordmark {
+		heroRows := logo.Wordmark(true)
+		wordmark := make([]string, 0, len(heroRows)+2)
+		for _, row := range heroRows {
 			grad := styles.ApplyForegroundGrad(t.Logo.GradCanvas, row, t.Logo.TitleColorA, t.Logo.TitleColorB)
 			wordmark = append(wordmark, centerPad(grad, leftW))
 		}
@@ -176,7 +163,7 @@ func (m *UI) landingHeroLines(innerW int, padVertical bool) []string {
 
 	// Narrow stacked layout inside the same frame.
 	var out []string
-	for _, row := range landingCompactWordmark {
+	for _, row := range logo.Wordmark(false) {
 		out = append(out, centerPad(styles.ApplyForegroundGrad(t.Logo.GradCanvas, row, t.Logo.TitleColorA, t.Logo.TitleColorB), innerW))
 	}
 	if padVertical {
@@ -378,9 +365,9 @@ func (m *UI) landingStarterRows(width int) []string {
 	}
 
 	shortcuts := [][2]string{
-		{padOrTrunc(keycap("@"), 5) + desc("引用文件"), padOrTrunc(keycap("/"), 5) + desc("命令面板")},
+		{padOrTrunc(keycap("@"), 5) + desc("引用文件"), padOrTrunc(keycap("/"), 5) + desc("引用技能")},
 		{padOrTrunc(keycap("!"), 5) + desc("终端直跑"), padOrTrunc(keycap("^L"), 5) + desc("切换模型")},
-		{padOrTrunc(keycap("^S"), 5) + desc("历史会话"), padOrTrunc(keycap("^P"), 5) + desc("主题设置")},
+		{padOrTrunc(keycap("^S"), 5) + desc("历史会话"), padOrTrunc(keycap("^P"), 5) + desc("命令面板")},
 	}
 
 	if width < 76 {

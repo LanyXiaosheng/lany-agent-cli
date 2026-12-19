@@ -436,7 +436,7 @@ func TestCreateTransport_HeadersResolution(t *testing.T) {
 // TestCreateSession_ResolutionFailureUpdatesState pins the user-visible
 // half of the regression fix: when any of command/args/env/headers/url
 // fails to resolve, createSession must publish StateError to the state
-// map so crush_info and the TUI's MCP status card can render a real
+// map so lany_info and the TUI's MCP status card can render a real
 // error instead of the MCP silently sitting in "starting" or being
 // spawned with an empty credential.
 //
@@ -867,7 +867,20 @@ func TestBeginAuth_Concurrent(t *testing.T) {
 // id, tools.listChanged advertised), 404s any subscriptions/listen, and
 // serves tools/list.
 func TestCreateSession_Sessionless(t *testing.T) {
-	defer goleak.VerifyNone(t)
+	// Registered as cleanup rather than deferred: the subtests close their
+	// sessions through t.Cleanup, and cleanups run after defers, so a
+	// deferred check would run while those connections are still open.
+	//
+	// HTTP transport goroutines are ignored because other tests in this
+	// package run in parallel against their own stub servers, and their
+	// idle keep-alive connections outlive this test.
+	t.Cleanup(func() {
+		goleak.VerifyNone(t,
+			goleak.IgnoreTopFunction("net/http.(*persistConn).readLoop"),
+			goleak.IgnoreTopFunction("net/http.(*persistConn).writeLoop"),
+			goleak.IgnoreAnyFunction("internal/poll.runtime_pollWait"),
+		)
+	})
 
 	newStub := func(t *testing.T) (*httptest.Server, *atomic.Int64) {
 		t.Helper()

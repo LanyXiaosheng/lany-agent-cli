@@ -895,6 +895,28 @@ func TestList_SetItems_FewerItemsStaysFull(t *testing.T) {
 	require.Equal(t, "c:3", got[len(got)-1])
 }
 
+// TestList_SetItems_EmptyThenNonEmptyRenders covers the filter-then-clear
+// path: emptying the list must not leave the scroll offset negative, or
+// the next non-empty SetItems renders a blank list.
+func TestList_SetItems_EmptyThenNonEmptyRenders(t *testing.T) {
+	t.Parallel()
+
+	a := newTrackedItem("a", "alpha")
+	b := newTrackedItem("b", "bravo")
+	l := NewList(a, b)
+	l.SetSize(40, 5)
+	require.Contains(t, l.Render(), "alpha")
+
+	l.SetItems()
+	require.Equal(t, 0, l.offsetIdx, "an empty list must not leave a negative scroll offset")
+	require.Empty(t, l.Render())
+
+	l.SetItems(a, b)
+	got := l.Render()
+	require.Contains(t, got, "alpha")
+	require.Contains(t, got, "bravo")
+}
+
 // TestList_Restyle_KeepsHeights covers the theme-swap path: scroll geometry
 // is served from the cached heights, only drawn items re-render, and an
 // item that changed before the restyle still re-renders for its height.

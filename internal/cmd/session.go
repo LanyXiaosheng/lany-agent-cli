@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -781,20 +782,32 @@ func extractSkillsFromMessages(msgs []*message.Message) []sessionShowSkill {
 	seen := make(map[string]bool)
 
 	for _, msg := range msgs {
+		loadedAt := time.Unix(msg.CreatedAt, 0).Format(time.RFC3339)
 		for _, part := range msg.Parts {
-			if tr, ok := part.(message.ToolResult); ok && tr.Metadata != "" {
+			switch p := part.(type) {
+			case message.ToolResult:
+				if p.Metadata == "" {
+					continue
+				}
 				var meta tools.ViewResponseMetadata
-				if err := json.Unmarshal([]byte(tr.Metadata), &meta); err == nil {
-					if meta.ResourceType == tools.ViewResourceSkill && meta.ResourceName != "" {
-						if !seen[meta.ResourceName] {
-							seen[meta.ResourceName] = true
-							skills = append(skills, sessionShowSkill{
-								Name:        meta.ResourceName,
-								Description: meta.ResourceDescription,
-								LoadedAt:    time.Unix(msg.CreatedAt, 0).Format(time.RFC3339),
-							})
-						}
+				if err := json.Unmarshal([]byte(p.Metadata), &meta); err == nil {
+					if meta.ResourceType == tools.ViewResourceSkill && meta.ResourceName != "" && !seen[meta.ResourceName] {
+						seen[meta.ResourceName] = true
+						skills = append(skills, sessionShowSkill{
+							Name:        meta.ResourceName,
+							Description: meta.ResourceDescription,
+							LoadedAt:    loadedAt,
+						})
 					}
+				}
+			case message.TextContent:
+				if name, description, ok := parseLoadedSkillText(p.Text); ok && !seen[name] {
+					seen[name] = true
+					skills = append(skills, sessionShowSkill{
+						Name:        name,
+						Description: description,
+						LoadedAt:    loadedAt,
+					})
 				}
 			}
 		}
@@ -808,6 +821,30 @@ func extractSkillsFromMessages(msgs []*message.Message) []sessionShowSkill {
 	})
 
 	return skills
+}
+
+// parseLoadedSkillText parses a user-invoked <loaded_skill> message into its
+// skill name and description.
+func parseLoadedSkillText(text string) (name, description string, ok bool) {
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "<loaded_skill>") {
+		return "", "", false
+	}
+	end := strings.Index(trimmed, "</loaded_skill>")
+	if end < 0 {
+		return "", "", false
+	}
+	var parsed struct {
+		Name        string `xml:"name"`
+		Description string `xml:"description"`
+	}
+	if err := xml.Unmarshal([]byte(trimmed[:end+len("</loaded_skill>")]), &parsed); err != nil {
+		return "", "", false
+	}
+	if parsed.Name == "" {
+		return "", "", false
+	}
+	return parsed.Name, parsed.Description, true
 }
 
 func convertParts(parts []message.ContentPart) []sessionShowPart {

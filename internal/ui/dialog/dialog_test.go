@@ -16,11 +16,11 @@ func TestPickerEscLabels(t *testing.T) {
 	require.NoError(t, err)
 	fp, _ := NewFilePicker(com)
 
-	require.Equal(t, "exit", escLabel(commandsDialog.ShortHelp()))
-	require.Equal(t, "exit", escLabel(newTestChannels(t, nil).ShortHelp()))
-	require.Equal(t, "exit", escLabel(fp.ShortHelp()))
-	require.Equal(t, "cancel", escLabel(NewThemeEditor(com, "charmtone-panther").ShortHelp()))
-	require.Equal(t, "cancel", escLabel(NewThemeNew(com, "").ShortHelp()))
+	require.Equal(t, "关闭", escLabel(commandsDialog.ShortHelp()))
+	require.Equal(t, "关闭", escLabel(newTestChannels(t, nil).ShortHelp()))
+	require.Equal(t, "关闭", escLabel(fp.ShortHelp()))
+	require.Equal(t, "取消", escLabel(NewThemeEditor(com, "charmtone-panther").ShortHelp()))
+	require.Equal(t, "取消", escLabel(NewThemeNew(com, "").ShortHelp()))
 }
 
 // TestPickerHelpPutsEscNearTheFront verifies every picker lists esc within

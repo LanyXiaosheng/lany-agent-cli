@@ -190,11 +190,11 @@ func TestQueuedPrompt_EscHelpMatchesQueue(t *testing.T) {
 
 	submit(t, m, "next")
 	ws.queued = nil
-	require.NotContains(t, escHelps(), "clear queue", "pending prompts are not in the queue esc clears")
+	require.NotContains(t, escHelps(), "清空队列", "pending prompts are not in the queue esc clears")
 
 	ws.queued = []string{"next"}
 	fetch(m, ws)
-	require.Equal(t, []string{"clear queue", "clear queue"}, escHelps())
+	require.Equal(t, []string{"清空队列", "清空队列"}, escHelps())
 }
 
 func TestQueuedPrompt_HiddenNeverShows(t *testing.T) {

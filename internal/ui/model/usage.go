@@ -24,6 +24,9 @@ const usagePollInterval = 60 * time.Second
 type usageUpdatedMsg struct {
 	provider string
 	meters   []usage.Meter
+	// err is set when the fetch could not produce meters. Existing meters
+	// stay visible; the /usage dialog surfaces the failure.
+	err error
 }
 
 // usagePollMsg is sent by the usage poll timer.
@@ -84,7 +87,7 @@ func (m *UI) fetchUsage() tea.Cmd {
 			resolved, err := m.com.Workspace.Resolver().ResolveValue(pc.APIKey)
 			if err != nil {
 				slog.Warn("Usage refresh: could not resolve the provider credential", "provider", providerID)
-				return nil
+				return usageUpdatedMsg{provider: providerID, err: err}
 			}
 			bearer = resolved
 		}
@@ -96,7 +99,7 @@ func (m *UI) fetchUsage() tea.Cmd {
 			// A stale figure beats no figure, and a flaky quota endpoint
 			// must never nag the chat.
 			slog.Debug("Usage refresh failed", "provider", providerID, "error", err)
-			return nil
+			return usageUpdatedMsg{provider: providerID, err: err}
 		}
 		return usageUpdatedMsg{provider: providerID, meters: meters}
 	}
