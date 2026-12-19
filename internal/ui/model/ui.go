@@ -294,6 +294,10 @@ type UI struct {
 	session      *session.Session
 	sessionFiles []SessionFile
 
+	// find remembers the active /find query and its matches so the command
+	// can cycle through them.
+	find findState
+
 	// wheelRemainder carries the fractional part of scaled wheel deltas so
 	// scroll speeds below 1 still accumulate into whole lines over time.
 	wheelRemainder float64
@@ -1348,6 +1352,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sendMessageMsg:
 		cmds = append(cmds, m.sendMessage(msg.Content, msg.Attachments...))
+
+	case findResultsMsg:
+		cmds = append(cmds, m.handleFindResults(msg))
 
 	case forkSessionMsg:
 		cmds = append(cmds, m.handleForkSession(msg))

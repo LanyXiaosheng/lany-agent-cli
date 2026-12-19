@@ -139,6 +139,12 @@ var slashCommands = []slashCommand{
 		Run:          (*UI).runSlashExport,
 	},
 	{
+		Name:         "find",
+		Description:  "在当前会话中搜索并跳转到匹配消息",
+		ArgumentHint: "<关键词>",
+		Run:          (*UI).runSlashFind,
+	},
+	{
 		Name:         "fork",
 		Aliases:      []string{"branch"},
 		Description:  "从当前会话复制出一个新会话，原会话保持不变",
