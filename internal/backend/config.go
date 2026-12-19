@@ -103,7 +103,7 @@ func (b *Backend) SetConfigField(workspaceID string, scope config.Scope, key str
 	if err := ws.Cfg.SetConfigField(scope, key, value); err != nil {
 		return err
 	}
-	ws.App.SyncPermissionAllowlist()
+	ws.SyncPermissionAllowlist()
 	publishConfigChanged(ws)
 	return nil
 }
@@ -118,7 +118,7 @@ func (b *Backend) RemoveConfigField(workspaceID string, scope config.Scope, key 
 	if err := ws.Cfg.RemoveConfigField(scope, key); err != nil {
 		return err
 	}
-	ws.App.SyncPermissionAllowlist()
+	ws.SyncPermissionAllowlist()
 	publishConfigChanged(ws)
 	return nil
 }

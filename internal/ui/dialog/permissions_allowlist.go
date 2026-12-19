@@ -150,7 +150,7 @@ func (d *PermissionsAllowlist) HandleMsg(msg tea.Msg) Action {
 		}
 		entry := d.entries[d.cursor]
 		d.Remove(d.cursor)
-		return ActionRemoveAllowlistEntry{Kind: entry.Kind, Value: entry.Value}
+		return ActionRemoveAllowlistEntry(entry)
 	case key.Matches(msgKey, d.keyMap.Close):
 		return ActionClose{}
 	}

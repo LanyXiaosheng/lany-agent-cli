@@ -752,8 +752,9 @@ func TestSlashCompletionsTypoFallback(t *testing.T) {
 		{Name: "effort", Description: "Reasoning effort"},
 	}, nil)
 
+	// The misspellings are the test input, not typos to fix.
 	cases := map[string]string{
-		"modle":   "/model",
+		"modle":   "/model", //nolint:misspell // Misspelled on purpose.
 		"expro":   "/export",
 		"histroy": "/history",
 	}
@@ -775,9 +776,32 @@ func TestSlashCompletionsTypoFallback(t *testing.T) {
 
 func TestDamerauLevenshtein(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, 1, damerauLevenshtein("model", "modle"))
+	// The misspellings below are the function's input, not typos to fix.
+	require.Equal(t, 1, damerauLevenshtein("model", "modle")) //nolint:misspell // Misspelled on purpose.
 	require.Equal(t, 1, damerauLevenshtein("history", "histroy"))
 	require.Equal(t, 2, damerauLevenshtein("export", "expro"))
 	require.Equal(t, 0, damerauLevenshtein("same", "same"))
 	require.Equal(t, 4, damerauLevenshtein("", "abcd"))
+}
+
+func TestWithBackgroundAppliesColor(t *testing.T) {
+	t.Parallel()
+
+	// lipgloss reports an unset background as NoColor rather than nil, so
+	// the helper has to look at the color value, not just the interface.
+	bg := lipgloss.Color("#123456")
+	plain := lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff"))
+	got := withBackground(plain, bg)
+	_, isNoColor := got.GetBackground().(lipgloss.NoColor)
+	require.False(t, isNoColor, "withBackground must apply the background")
+
+	// A style that already sets a background keeps its own.
+	own := lipgloss.NewStyle().Background(lipgloss.Color("#abcdef"))
+	kept := withBackground(own, bg)
+	require.Equal(t, own.GetBackground(), kept.GetBackground())
+
+	// NoColor means "no background", so nothing is applied.
+	noBg := withBackground(plain, lipgloss.NoColor{})
+	_, isNoColor = noBg.GetBackground().(lipgloss.NoColor)
+	require.True(t, isNoColor, "NoColor must not be applied as a background")
 }

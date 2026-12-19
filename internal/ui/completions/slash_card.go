@@ -59,8 +59,21 @@ type slashItem struct {
 	styles  SlashStyles
 }
 
+// hasColor reports whether c is a real color. lipgloss returns NoColor
+// rather than nil for an unset property, so comparing against nil alone
+// would treat every unset color as set.
+func hasColor(c color.Color) bool {
+	if c == nil {
+		return false
+	}
+	_, isNoColor := c.(lipgloss.NoColor)
+	return !isNoColor
+}
+
+// withBackground applies bg to style unless the style already sets an
+// explicit background.
 func withBackground(style lipgloss.Style, bg color.Color) lipgloss.Style {
-	if bg == nil || style.GetBackground() != nil {
+	if !hasColor(bg) || hasColor(style.GetBackground()) {
 		return style
 	}
 	return style.Background(bg)
@@ -180,7 +193,7 @@ func renderSlashItem(sl *slashItem, focused bool, width int, match fuzzy.Match) 
 	cardBg := ss.Card.GetBackground()
 	rowBg := cardBg
 	if focused {
-		if selectedBg := ss.SelectedRow.GetBackground(); selectedBg != nil {
+		if selectedBg := ss.SelectedRow.GetBackground(); hasColor(selectedBg) {
 			rowBg = selectedBg
 		}
 	}
@@ -349,11 +362,11 @@ func (c *Completions) renderSlashCard() string {
 	ss := c.slashStyles
 	cardBg := ss.Card.GetBackground()
 	headerBg := cardBg
-	if bg := ss.CardHeader.GetBackground(); bg != nil {
+	if bg := ss.CardHeader.GetBackground(); hasColor(bg) {
 		headerBg = bg
 	}
 	footerBg := cardBg
-	if bg := ss.CardFooter.GetBackground(); bg != nil {
+	if bg := ss.CardFooter.GetBackground(); hasColor(bg) {
 		footerBg = bg
 	}
 	cardBorder := withBackground(ss.Border, cardBg)
@@ -554,7 +567,7 @@ func countSelectable(items []list.FilterableItem) int {
 func (c *Completions) renderSlashFooter(inner int) string {
 	ss := c.slashStyles
 	footerBg := ss.Card.GetBackground()
-	if bg := ss.CardFooter.GetBackground(); bg != nil {
+	if bg := ss.CardFooter.GetBackground(); hasColor(bg) {
 		footerBg = bg
 	}
 	padStyle := withBackground(lipgloss.NewStyle(), footerBg)

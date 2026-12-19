@@ -88,7 +88,7 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 	if runtime.GOOS == "windows" {
-		return fmt.Errorf("Windows 无法替换正在运行的程序，请到 %s 下载新版本手动覆盖", info.URL)
+		return fmt.Errorf("无法在 Windows 上替换正在运行的程序，请到 %s 下载新版本手动覆盖", info.URL)
 	}
 
 	assetName, err := update.AssetName(info.Latest, runtime.GOOS, runtime.GOARCH)

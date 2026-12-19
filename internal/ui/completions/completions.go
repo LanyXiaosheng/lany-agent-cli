@@ -695,9 +695,9 @@ func (c *Completions) applySlashFilter(query string) {
 	}
 
 	// Typo fallback: an anchored prefix match finds nothing when the query
-	// has a small typo (modle, expro, histroy). Fall back to a small edit
-	// distance against command and skill names and aliases, ranked below
-	// any normal match.
+	// has a small typo (transposed letters, one dropped character). Fall
+	// back to a small edit distance against command and skill names and
+	// aliases, ranked below any normal match.
 	if len(candidates) == 0 && !c.slashArgs && len(qRunes) >= 3 {
 		for order, it := range c.allItems {
 			ci, ok := it.(*CompletionItem)

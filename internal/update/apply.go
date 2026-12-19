@@ -207,7 +207,7 @@ func ReplaceExecutable(dest string, data []byte) error {
 		return errors.New("executable path is empty")
 	}
 	if runtime.GOOS == "windows" {
-		return errors.New("Windows 无法替换正在运行的 exe，请从 GitHub Release 下载新版本手动覆盖")
+		return errors.New("无法在 Windows 上替换正在运行的 exe，请从 GitHub Release 下载新版本手动覆盖")
 	}
 	dir := filepath.Dir(dest)
 	tmp, err := os.CreateTemp(dir, ".lany-update-*")
