@@ -145,6 +145,18 @@ var slashCommands = []slashCommand{
 		Run:          (*UI).runSlashFind,
 	},
 	{
+		Name:         "diff",
+		Description:  "查看当前会话修改过的文件与增删统计",
+		ArgumentHint: "[路径]",
+		Run:          (*UI).runSlashDiff,
+	},
+	{
+		Name:         "undo",
+		Description:  "把会话修改过的文件恢复为会话前内容（加 --prev 回退到上一版本）",
+		ArgumentHint: "<路径|all> [--prev]",
+		Run:          (*UI).runSlashUndo,
+	},
+	{
 		Name:         "fork",
 		Aliases:      []string{"branch"},
 		Description:  "从当前会话复制出一个新会话，原会话保持不变",

@@ -1359,6 +1359,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case forkSessionMsg:
 		cmds = append(cmds, m.handleForkSession(msg))
 
+	case undoFilesMsg:
+		cmds = append(cmds, m.handleUndoFiles(msg))
+
 	case retryPromptMsg:
 		if msg.sessionID != m.currentSessionID() {
 			break
