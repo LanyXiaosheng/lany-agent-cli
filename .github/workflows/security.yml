@@ -6,7 +6,7 @@
 #   - govulncheck：Go 官方漏洞库比对，只报真正会被调用到的漏洞。
 #   - dependency-review：只在 PR 上跑，检查这个 PR 有没有引入有漏洞
 #     或许可证不合规的新依赖。
-# 触发：PR、推送到 master、以及每天 02:00 定时扫一次。
+# 触发：PR、推送到 master、以及每天 02:00 UTC 定时扫一次。
 # 注意：dependency-review 需要仓库开启 Dependency Graph，否则会 403。
 name: "security"
 

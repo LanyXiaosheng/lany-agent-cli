@@ -1,7 +1,8 @@
 # 自动打标签。
 #
-# 作用：每 10 分钟扫一遍新开的 issue 和 PR，按标题匹配规则自动打标签
-#       （比如标题含 "fix" 就打 bug 标签）。规则在 .github/labeler.yml。
+# 作用：每 10 分钟扫一遍新开的 issue 和 PR，按标题正则自动打标签
+#       （例如标题含 "windows" 就打 "os: windows"，含 "panic" 就打
+#       "panic / crash"）。规则在 .github/labeler.yml，共 38 条。
 # 触发：每 10 分钟定时跑，或手动触发并指定某个 issue/PR 编号。
 # 依赖：无需 secret，用 GitHub 自动提供的 github.token。
 name: labeler
