@@ -136,7 +136,7 @@ func TestLogs_ClientServerModeShowsServerLog(t *testing.T) {
 	writeLogLines(t, filepath.Join(cacheDir, "server-"+safeHostName(hostURL), "client.log"),
 		`{"time":"2026-01-02T03:04:04Z","level":"WARN","msg":"Client startup record"}`,
 	)
-	writeLogLines(t, filepath.Join(project, ".crush", "logs", "crush.log"),
+	writeLogLines(t, filepath.Join(project, ".lany", "logs", "crush.log"),
 		`{"time":"2026-01-02T03:04:05Z","level":"INFO","msg":"Client record first"}`,
 		`{"time":"2026-01-02T03:04:07Z","level":"INFO","msg":"Client record last"}`,
 	)

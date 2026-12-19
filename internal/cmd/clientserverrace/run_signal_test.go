@@ -105,7 +105,7 @@ func startSlowLLM(t *testing.T) (streaming, cancelled chan struct{}, url string)
 // writeMockConfig points the sandbox's global config at the LLM at url.
 func writeMockConfig(t *testing.T, sb *sandbox, url string) {
 	t.Helper()
-	dir := filepath.Join(sb.dir, "xdg_config_home", "crush")
+	dir := filepath.Join(sb.dir, "xdg_config_home", "lany")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	cfg := fmt.Sprintf(`{
   "providers": {"mock": {"type": "openai-compat", "base_url": %q, "api_key": "test",
@@ -113,5 +113,5 @@ func writeMockConfig(t *testing.T, sb *sandbox, url string) {
   "models": {"large": {"provider": "mock", "model": "mock-model"},
     "small": {"provider": "mock", "model": "mock-model"}}
 }`, url)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "crush.json"), []byte(cfg), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "lany.json"), []byte(cfg), 0o600))
 }
