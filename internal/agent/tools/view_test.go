@@ -312,6 +312,8 @@ func (m *mockViewPermissionService) ActiveRequests() []permission.PermissionRequ
 
 func (m *mockViewPermissionService) SetSessionScope(scope permission.SessionScope) {}
 
+func (m *mockViewPermissionService) SetAllowedTools(tools []string) {}
+
 func (m *mockViewPermissionService) SetSkipRequests(skip bool) {}
 
 func (m *mockViewPermissionService) SkipRequests() bool {

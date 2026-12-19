@@ -3471,9 +3471,17 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			m.com.Workspace.PermissionGrant(msg.Permission)
 		case dialog.PermissionAllowForSession:
 			m.com.Workspace.PermissionGrantPersistent(msg.Permission)
+		case dialog.PermissionAllowAlways:
+			// Grant this request now and persist the entry so later
+			// matching calls skip the prompt.
+			m.com.Workspace.PermissionGrant(msg.Permission)
+			cmds = append(cmds, m.allowPermissionAlways(msg.Permission))
 		case dialog.PermissionDeny:
 			m.com.Workspace.PermissionDeny(msg.Permission)
 		}
+
+	case dialog.ActionRemoveAllowlistEntry:
+		cmds = append(cmds, m.removeAllowlistEntry(msg.Kind, msg.Value))
 
 	case dialog.ActionPinentrySubmit:
 		m.dialog.CloseDialog(dialog.PinentryID)

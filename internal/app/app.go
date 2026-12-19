@@ -1153,6 +1153,20 @@ func (app *App) Shutdown() {
 	wg.Wait()
 }
 
+// SyncPermissionAllowlist reloads the configured tool allowlist into the
+// permission service. Config writes change the stored list but not the
+// copy the service was built with, so callers invoke this after any
+// permissions.allowed_tools write.
+func (app *App) SyncPermissionAllowlist() {
+	cfg := app.config.Config()
+	var allowed []string
+	if cfg != nil && cfg.Permissions != nil && cfg.Permissions.AllowedTools != nil {
+		servers := append(slices.Collect(maps.Keys(cfg.MCP)), config.DockerMCPName)
+		allowed = mcpname.UpgradeAllowList(cfg.Permissions.AllowedTools, servers)
+	}
+	app.Permissions.SetAllowedTools(allowed)
+}
+
 // checkForUpdates checks for available updates.
 func (app *App) checkForUpdates(ctx context.Context) {
 	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)

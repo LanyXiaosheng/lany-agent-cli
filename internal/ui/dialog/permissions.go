@@ -21,6 +21,7 @@ type PermissionAction string
 const (
 	PermissionAllow           PermissionAction = "allow"
 	PermissionAllowForSession PermissionAction = "allow_session"
+	PermissionAllowAlways     PermissionAction = "allow_always"
 	PermissionDeny            PermissionAction = "deny"
 )
 
@@ -32,7 +33,7 @@ type Permissions struct {
 	fullscreen   bool // true when dialog is fullscreen
 
 	permission     permission.PermissionRequest
-	selectedOption int // 0: Allow, 1: Allow for session, 2: Deny
+	selectedOption int // Index into permissionOptions.
 
 	viewport      viewport.Model
 	viewportDirty bool // true when viewport content needs to be re-rendered
@@ -59,6 +60,7 @@ type permissionsKeyMap struct {
 	Select           key.Binding
 	Allow            key.Binding
 	AllowSession     key.Binding
+	AllowAlways      key.Binding
 	Deny             key.Binding
 	Close            key.Binding
 	ToggleDiffMode   key.Binding
@@ -99,6 +101,10 @@ func defaultPermissionsKeyMap() permissionsKeyMap {
 		AllowSession: key.NewBinding(
 			key.WithKeys("s", "S", "ctrl+s"),
 			key.WithHelp("s", "本会话允许"),
+		),
+		AllowAlways: key.NewBinding(
+			key.WithKeys("p", "P"),
+			key.WithHelp("p", "始终允许"),
 		),
 		Deny: key.NewBinding(
 			key.WithKeys("d", "D"),
@@ -154,6 +160,7 @@ type permissionOption struct {
 var permissionOptions = []permissionOption{
 	{"允许 (a)", -1, PermissionAllow},
 	{"本会话允许 (s)", -1, PermissionAllowForSession},
+	{"始终允许 (p)", -1, PermissionAllowAlways},
 	{"拒绝 (d)", -1, PermissionDeny},
 }
 
@@ -269,6 +276,8 @@ func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 			return p.respond(PermissionAllow)
 		case key.Matches(msg, p.keyMap.AllowSession):
 			return p.respond(PermissionAllowForSession)
+		case key.Matches(msg, p.keyMap.AllowAlways):
+			return p.respond(PermissionAllowAlways)
 		case key.Matches(msg, p.keyMap.Deny):
 			return p.respond(PermissionDeny)
 		case key.Matches(msg, p.keyMap.ToggleDiffMode):

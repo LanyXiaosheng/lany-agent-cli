@@ -200,6 +200,10 @@ type Service interface {
 	InheritAutoApproval(parentSessionID, childSessionID string)
 	SetPermissionMode(mode PermissionMode)
 	PermissionMode() PermissionMode
+	// SetAllowedTools replaces the tools pre-approved by configuration.
+	// The list may hold tool names ("view") or tool:action pairs
+	// ("edit:write"), matched case-sensitively like the config entries.
+	SetAllowedTools(tools []string)
 	SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[PermissionNotification]
 	SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[ModeChangedEvent]
 }
@@ -247,6 +251,7 @@ type permissionService struct {
 	autoApproveSessions   map[string]bool
 	autoApproveSessionsMu sync.RWMutex
 	allowedTools          []string
+	allowedToolsMu        sync.RWMutex
 	observer              PromptObserver
 	mode                  PermissionMode
 	modeMu                sync.RWMutex
@@ -354,7 +359,10 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 
 	// Check if the tool/action combination is in the allowlist
 	commandKey := opts.ToolName + ":" + opts.Action
-	if slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName) {
+	s.allowedToolsMu.RLock()
+	allowedByConfig := slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName)
+	s.allowedToolsMu.RUnlock()
+	if allowedByConfig {
 		return true, nil
 	}
 	// A user-invoked skill may pre-approve its own allowed-tools for this
@@ -536,6 +544,15 @@ func (s *permissionService) ActiveRequests() []PermissionRequest {
 		}
 	}
 	return active
+}
+
+// SetAllowedTools replaces the configured allowlist. Requests read the
+// list on every check, so a config change applies to the next call without
+// restarting the service.
+func (s *permissionService) SetAllowedTools(tools []string) {
+	s.allowedToolsMu.Lock()
+	s.allowedTools = slices.Clone(tools)
+	s.allowedToolsMu.Unlock()
 }
 
 func (s *permissionService) SetSessionScope(scope SessionScope) {

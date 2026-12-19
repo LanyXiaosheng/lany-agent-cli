@@ -65,7 +65,7 @@ func TestPermissions_ActionKeysResolve(t *testing.T) {
 }
 
 // TestPermissions_NavigationCyclesOptions verifies that tab and arrow keys
-// cycle through the three permission options.
+// cycle through the permission options.
 func TestPermissions_NavigationCyclesOptions(t *testing.T) {
 	t.Parallel()
 
@@ -73,11 +73,10 @@ func TestPermissions_NavigationCyclesOptions(t *testing.T) {
 	require.Equal(t, 0, p.selectedOption)
 
 	// Tab cycles forward.
-	p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
-	require.Equal(t, 1, p.selectedOption)
-
-	p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
-	require.Equal(t, 2, p.selectedOption)
+	for want := 1; want < len(permissionOptions); want++ {
+		p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
+		require.Equal(t, want, p.selectedOption)
+	}
 
 	// Wrap around.
 	p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
@@ -85,7 +84,7 @@ func TestPermissions_NavigationCyclesOptions(t *testing.T) {
 
 	// Left cycles backward.
 	p.HandleMsg(keyMsg('h'))
-	require.Equal(t, 2, p.selectedOption)
+	require.Equal(t, len(permissionOptions)-1, p.selectedOption)
 }
 
 // TestPermissions_EnterConfirmsSelection verifies that enter confirms the
@@ -220,8 +219,8 @@ func TestPermissions_BashSessionButtonNamesProgram(t *testing.T) {
 		return ansi.Strip(p.renderButtonGroup("  ", 0))
 	}
 
-	require.Contains(t, buttons("git"), "Allow git for Session")
-	require.Contains(t, buttons(""), "Allow for Session")
+	require.Contains(t, buttons("git"), "本会话允许 git")
+	require.Contains(t, buttons(""), "本会话允许")
 	require.NotContains(t, buttons(""), "git")
 }
 
@@ -259,7 +258,7 @@ func TestPermissions_SmallWindowShowsContent(t *testing.T) {
 			lines := drawFits(t, p, sz[0], sz[1])
 			text := strings.Join(lines, "\n")
 			require.Containsf(t, text, tc.want, "%s at %dx%d hides the content:\n%s", name, sz[0], sz[1], text)
-			require.Contains(t, text, "Deny")
+			require.Contains(t, text, "拒绝")
 			require.GreaterOrEqual(t, p.viewport.Height(), 3, "%s at %dx%d", name, sz[0], sz[1])
 		}
 	}
@@ -273,7 +272,7 @@ func TestPermissions_EscapeHelpSaysDeny(t *testing.T) {
 	p := newTestPermissions(t)
 	for _, b := range p.ShortHelp() {
 		if b.Help().Key == "esc" {
-			require.Equal(t, "deny", b.Help().Desc)
+			require.Equal(t, "拒绝", b.Help().Desc)
 			return
 		}
 	}
@@ -287,7 +286,7 @@ func TestPermissions_NarrowHelpKeepsEsc(t *testing.T) {
 	p := newTestPermissions(t)
 	for _, w := range []int{40, 30} {
 		text := strings.Join(drawFits(t, p, w, 30), "\n")
-		require.Containsf(t, text, "esc deny", "esc missing from the help at %d columns:\n%s", w, text)
+		require.Containsf(t, text, "esc 拒绝", "esc missing from the help at %d columns:\n%s", w, text)
 	}
 }
 
@@ -340,7 +339,7 @@ func TestPermissions_NarrowSimpleContentShrinks(t *testing.T) {
 		}
 		return -1
 	}
-	require.Equal(t, col("Tool"), col("Permission Required"), "title not aligned with body")
+	require.Equal(t, col("工具"), col("权限请求"), "title not aligned with body")
 }
 
 // TestPermissions_ShortContentFitsShortWindow verifies one- and two-line
@@ -378,7 +377,7 @@ func TestPermissions_ShortWindowKeepsHelp(t *testing.T) {
 		Params:   `{"title":"a","team":"b","priority":1}`,
 	})
 	out := strings.Join(drawFits(t, p, 60, 14), "\n")
-	require.Contains(t, out, "esc deny")
+	require.Contains(t, out, "esc 拒绝")
 	require.Contains(t, out, `"priority"`)
 }
 
@@ -501,7 +500,7 @@ func TestPermissions_ShortWindowUsesEveryRow(t *testing.T) {
 		lines := drawFits(t, NewPermissions(com, req), 100, h)
 		text := strings.Join(lines, "\n")
 		require.Containsf(t, lines[h-1], "╰", "the dialog fills every row:\n%s", text)
-		buttons := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Deny") })
+		buttons := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "拒绝") })
 		require.Truef(t, blank(lines[buttons-1]), "a blank row separates the command from the buttons:\n%s", text)
 		if h == 11 {
 			require.Falsef(t, blank(lines[2]), "the header's blank row goes before the last box gap:\n%s", text)
