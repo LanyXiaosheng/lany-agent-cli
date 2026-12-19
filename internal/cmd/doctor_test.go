@@ -31,6 +31,25 @@ func TestDirCheckAndWritableCheck(t *testing.T) {
 	require.Equal(t, "fail", dirCheck("配置目录", file).Status)
 }
 
+func TestOptionalDirChecksDoNotFail(t *testing.T) {
+	t.Parallel()
+
+	missing := filepath.Join(t.TempDir(), "not-created-yet")
+
+	// The config directory only exists after the first global write, so a
+	// missing one is a note, not a failure.
+	check := optionalDirCheck("配置目录", missing)
+	require.Equal(t, "warn", check.Status)
+	require.Contains(t, check.Detail, "首次写入时自动创建")
+
+	require.Equal(t, "warn", optionalWritableCheck("配置目录可写", missing).Status)
+
+	// An existing directory is still checked normally.
+	dir := t.TempDir()
+	require.Equal(t, "ok", optionalDirCheck("配置目录", dir).Status)
+	require.Equal(t, "ok", optionalWritableCheck("配置目录可写", dir).Status)
+}
+
 func TestWriteDoctorPlain(t *testing.T) {
 	t.Parallel()
 

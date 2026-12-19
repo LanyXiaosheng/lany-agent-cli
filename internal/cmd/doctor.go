@@ -72,9 +72,12 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 
 	globalConfig := config.GlobalConfig()
 	dataDir := filepath.Dir(config.GlobalConfigData())
-	report(dirCheck("配置目录", filepath.Dir(globalConfig)))
+	// The config directory is optional: lany runs on defaults until the
+	// first global write creates it, so a missing one is a note rather
+	// than a failure.
+	report(optionalDirCheck("配置目录", filepath.Dir(globalConfig)))
 	report(dirCheck("数据目录", dataDir))
-	report(writableCheck("配置目录可写", filepath.Dir(globalConfig)))
+	report(optionalWritableCheck("配置目录可写", filepath.Dir(globalConfig)))
 	report(writableCheck("数据目录可写", dataDir))
 
 	cfgStore, cfgErr := config.Init(cmd.Context(), cwd, "", false)
@@ -113,6 +116,28 @@ func formatDoctorCheck(c doctorCheck) string {
 		mark = "[✗]"
 	}
 	return fmt.Sprintf("%s %s：%s", mark, c.Label, c.Detail)
+}
+
+// optionalDirCheck reports a directory that lany creates on first use.
+// A missing one is normal, so it is reported as a note instead of a
+// failure.
+func optionalDirCheck(label, dir string) doctorCheck {
+	c := dirCheck(label, dir)
+	if c.Status == "fail" {
+		c.Status = "warn"
+		c.Detail = dir + "（尚未创建，首次写入时自动创建）"
+	}
+	return c
+}
+
+// optionalWritableCheck verifies a directory lany may not have created
+// yet. A missing parent is not a failure: it is created on the first
+// write, and the note above already says so.
+func optionalWritableCheck(label, dir string) doctorCheck {
+	if _, err := os.Stat(dir); err != nil {
+		return doctorCheck{Status: "warn", Label: label, Detail: "目录尚未创建，首次写入时自动创建"}
+	}
+	return writableCheck(label, dir)
 }
 
 // dirCheck reports whether a directory exists.
