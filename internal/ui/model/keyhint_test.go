@@ -132,10 +132,10 @@ func TestHintSurfacesFollowKeyGlyphsOption(t *testing.T) {
 				h.ShowAll = true
 				full := ansi.Strip(h.View(keyhint.Wrap(u)))
 
-				require.Contains(t, short, tt.quit+" quit", "short help should follow the option")
-				require.Contains(t, short, tt.mode+" mode", "short help should follow the option")
-				require.Contains(t, full, tt.quit+" quit", "full help should follow the option")
-				require.Contains(t, full, tt.paste+" paste text", "full help should follow the option")
+				require.Contains(t, short, tt.quit+" 退出", "short help should follow the option")
+				require.Contains(t, short, tt.mode+" 切换模式", "short help should follow the option")
+				require.Contains(t, full, tt.quit+" 退出", "full help should follow the option")
+				require.Contains(t, full, tt.paste+" 粘贴文本", "full help should follow the option")
 
 				// Every other hint has to agree with the ones checked above.
 				for name, view := range map[string]string{"short": short, "full": full} {

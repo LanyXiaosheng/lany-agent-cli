@@ -198,7 +198,7 @@ func (m *AuthMethod) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := m.com.Styles
 	width, innerWidth := authWidths(t, area, defaultAuthMethodDialogMaxWidth)
 
-	promptText := t.Dialog.AuthMethod.Prompt.Width(innerWidth).Render("How would you like to authenticate?")
+	promptText := t.Dialog.AuthMethod.Prompt.Width(innerWidth).Render("选择认证方式")
 	help := renderDialogHelp(t, &m.help, m, innerWidth)
 
 	// The OAuth card names the account the sign-in uses, which is

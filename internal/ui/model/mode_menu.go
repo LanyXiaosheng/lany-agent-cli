@@ -80,9 +80,9 @@ func (m *UI) setDefaultMode(mode dialog.Mode) tea.Cmd {
 		menu.SetDefaultMode(effective)
 	}
 	if effective != mode {
-		return util.ReportWarn("Saved, but this project's config starts LANY in " + effective.String() + " mode")
+		return util.ReportWarn("已保存，但本项目的配置让 LANY 以「" + effective.String() + "模式」启动")
 	}
-	return util.ReportInfo("LANY now starts in " + mode.String() + " mode")
+	return util.ReportInfo("LANY 现在默认以「" + mode.String() + "模式」启动")
 }
 
 // handleModeMenuKey handles the keys the mode menu leaves to the UI while it

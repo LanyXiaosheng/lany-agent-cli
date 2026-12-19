@@ -93,7 +93,7 @@ func TestQuestionFormEscInFillInKeepsBatch(t *testing.T) {
 	sc := form.questions[0].(*SingleChoice)
 	require.True(t, sc.fillIn.Focused())
 	form.HandleKey(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	require.Equal(t, "back", helpFor(form.ShortHelp(), "esc"))
+	require.Equal(t, "返回", helpFor(form.ShortHelp(), "esc"))
 
 	done, _ := form.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.False(t, done)
@@ -117,7 +117,7 @@ func TestQuestionFormEscInNoteKeepsBatch(t *testing.T) {
 	yn := form.questions[1].(*YesNo)
 	require.True(t, yn.noteEditor.Focused())
 	form.HandleKey(tea.KeyPressMsg{Code: 'h', Text: "h"})
-	require.Equal(t, "back", helpFor(form.ShortHelp(), "esc"))
+	require.Equal(t, "返回", helpFor(form.ShortHelp(), "esc"))
 
 	done, _ := form.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.False(t, done)
@@ -131,15 +131,15 @@ func TestQuestionFormEscInNoteKeepsBatch(t *testing.T) {
 func TestInlineQuestionEscLabels(t *testing.T) {
 	t.Parallel()
 	form, _ := newTestBatchForm(t)
-	require.Equal(t, "cancel", helpFor(form.ShortHelp(), "esc"), "choice question")
+	require.Equal(t, "取消", helpFor(form.ShortHelp(), "esc"), "choice question")
 	form.switchTab(1)
-	require.Equal(t, "cancel", helpFor(form.ShortHelp(), "esc"), "yes/no question")
+	require.Equal(t, "取消", helpFor(form.ShortHelp(), "esc"), "yes/no question")
 	form.switchTab(2)
-	require.Equal(t, "back", helpFor(form.ShortHelp(), "esc"), "confirm tab")
+	require.Equal(t, "返回", helpFor(form.ShortHelp(), "esc"), "confirm tab")
 
 	p := newTestPlanHandoff()
 	p.HandleKey(tea.KeyPressMsg{Code: 'n', Text: "n"})
-	require.Equal(t, "back", helpFor(p.ShortHelp(), "esc"), "plan feedback editor")
+	require.Equal(t, "返回", helpFor(p.ShortHelp(), "esc"), "plan feedback editor")
 }
 
 // TestNewlineHintMatchesAcrossEditors verifies free-text answers and
@@ -190,7 +190,7 @@ func TestQuestionChildrenLeaveCancelToForm(t *testing.T) {
 	sc.HandleKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	sc.HandleKey(enterKey)
 	require.True(t, sc.fillIn.Focused())
-	require.Equal(t, "back", helpFor(sc.ShortHelp(), "esc"))
+	require.Equal(t, "返回", helpFor(sc.ShortHelp(), "esc"))
 	_, handled, _ = sc.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.True(t, handled, "esc in the fill-in closes it")
 }

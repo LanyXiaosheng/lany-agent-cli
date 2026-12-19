@@ -312,7 +312,7 @@ func TestHostTheme_InvalidThemeReportsError(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, util.InfoTypeError, info.Type)
 	require.Contains(t, info.Msg, "broken")
-	require.Equal(t, "#6b50ff", primaryOf(m), "the current theme stays")
+	require.Equal(t, "#38bdf8", primaryOf(m), "the current theme stays")
 	require.False(t, m.hostTheme.active)
 }
 
@@ -388,7 +388,7 @@ func TestHostTheme_UserThemeActionsWin(t *testing.T) {
 		},
 		{
 			name:   "save",
-			action: dialog.ActionSaveThemePalette{Base: "charmtone-panther", Palette: styles.Palette{Primary: "#abcdef"}},
+			action: dialog.ActionSaveThemePalette{Base: styles.DefaultThemeName, Palette: styles.Palette{Primary: "#abcdef"}},
 			want:   "#abcdef",
 		},
 		{
@@ -403,7 +403,7 @@ func TestHostTheme_UserThemeActionsWin(t *testing.T) {
 			active: "mine",
 			setup:  func(t *testing.T) { writeTheme(t, "mine", "#abcdef") },
 			action: dialog.ActionDeleteTheme{Name: "mine"},
-			want:   "#6b50ff",
+			want:   "#38bdf8",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -451,7 +451,7 @@ func TestHostTheme_TransparencyToggle(t *testing.T) {
 	require.True(t, m.isTransparent)
 	// The palette offers what the toggle does, although the config still
 	// has the background color on.
-	require.Equal(t, "Enable Background Color", transparencyLabel(t, m))
+	require.Equal(t, "关闭透明背景（使用主题底色）", transparencyLabel(t, m))
 
 	msgs := runDialogAction(m, dialog.ActionToggleTransparentBackground{})
 	require.Equal(t, []tea.Msg{transparencyToggledMsg{transparent: false}}, msgs)
@@ -463,7 +463,7 @@ func TestHostTheme_TransparencyToggle(t *testing.T) {
 	require.False(t, m.isTransparent)
 	require.False(t, m.hostTheme.transparent)
 	require.True(t, m.hostTheme.active, "the host's colors stay")
-	require.Equal(t, "Disable Background Color", transparencyLabel(t, m))
+	require.Equal(t, "开启透明背景（继承终端）", transparencyLabel(t, m))
 }
 
 // transparencyLabel opens the command palette, filters it down to the
@@ -474,14 +474,14 @@ func transparencyLabel(t *testing.T, m *UI) string {
 	defer m.dialog.CloseDialog(dialog.CommandsID)
 	d := m.dialog.Dialog(dialog.CommandsID)
 	require.NotNil(t, d)
-	for _, r := range "background color" {
+	for _, r := range "background" {
 		d.HandleMsg(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	const w, h = 100, 30
 	scr := uv.NewScreenBuffer(w, h)
 	d.Draw(scr, image.Rect(0, 0, w, h))
 	out := ansi.Strip(scr.Render())
-	for _, label := range []string{"Enable Background Color", "Disable Background Color"} {
+	for _, label := range []string{"开启透明背景（继承终端）", "关闭透明背景（使用主题底色）"} {
 		if strings.Contains(out, label) {
 			return label
 		}

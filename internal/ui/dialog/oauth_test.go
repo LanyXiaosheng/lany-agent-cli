@@ -118,7 +118,7 @@ func TestOAuthErrorShowsReason(t *testing.T) {
 		m := newTestOAuth(false)
 		m.HandleMsg(ActionOAuthErrored{Error: errors.New("failed to start browser auth: listen tcp 127.0.0.1:56121: bind: address already in use")})
 		out := strings.Join(drawFits(t, m, w, 30), "\n")
-		require.Contains(t, out, "Authentication failed.")
+		require.Contains(t, out, "认证失败。")
 		require.Contains(t, out, "failed to start browser")
 		require.Contains(t, out, "already in use")
 	}
@@ -209,7 +209,7 @@ func TestOAuthShrinksToShortScreen(t *testing.T) {
 			out := strings.Join(drawFits(t, device, w, h), "\n")
 			require.Contains(t, out, "ABCD-EFGH", "%dx%d", w, h)
 			// The way out always stays; the main action too where both fit.
-			require.Contains(t, out, "esc cancel", "%dx%d", w, h)
+			require.Contains(t, out, "esc 取消", "%dx%d", w, h)
 			if w >= 40 {
 				require.Contains(t, out, "enter copy & open", "%dx%d", w, h)
 			}
@@ -219,7 +219,7 @@ func TestOAuthShrinksToShortScreen(t *testing.T) {
 			paste.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
 			scr := uv.NewScreenBuffer(w, h)
 			lines := drawFits(t, paste, w, h)
-			require.Contains(t, strings.Join(lines, "\n"), "esc back", "%dx%d", w, h)
+			require.Contains(t, strings.Join(lines, "\n"), "esc 返回", "%dx%d", w, h)
 			if w >= 40 {
 				require.Contains(t, strings.Join(lines, "\n"), "enter submit code", "%dx%d", w, h)
 			}

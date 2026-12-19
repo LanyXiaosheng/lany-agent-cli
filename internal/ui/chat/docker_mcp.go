@@ -177,7 +177,7 @@ func (d *DockerMCPToolRenderContext) renderMCPServers(sty *styles.Styles, opts *
 	}
 
 	if len(result.Servers) == 0 {
-		return sty.Tool.ResultEmpty.Render("No MCP servers found.")
+		return sty.Tool.ResultEmpty.Render("未找到 MCP 服务器。")
 	}
 
 	bodyWidth := min(120, width) - toolBodyLeftPaddingTotal

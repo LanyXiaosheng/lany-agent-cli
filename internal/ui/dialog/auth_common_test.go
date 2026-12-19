@@ -57,7 +57,7 @@ func TestAuthErrorBlockFlattensReason(t *testing.T) {
 
 	s := styles.CharmtonePantera()
 	out := ansi.Strip(authErrorBlock(&s, 60, errText(errors.New("listen tcp:\n  bind:   address in use"))))
-	require.Contains(t, out, "Authentication failed.")
+	require.Contains(t, out, "认证失败。")
 	require.Contains(t, out, "listen tcp: bind: address in use")
 
 	require.Empty(t, errText(nil))

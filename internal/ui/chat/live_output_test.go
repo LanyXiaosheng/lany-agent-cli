@@ -30,6 +30,10 @@ func TestBashToolRendersLiveOutputUntilResult(t *testing.T) {
 	require.False(t, live.SetLiveOutput("1\n2"), "unchanged output is a no-op")
 
 	item.SetResult(&message.ToolResult{ToolCallID: "call1", Content: "final-output"})
+	// The finished call collapses to its timeline row, so the result text
+	// appears once the card is expanded.
+	require.NotContains(t, ansi.Strip(item.Render(100)), "final-output")
+	item.(Expandable).ToggleExpanded()
 	rendered = ansi.Strip(item.Render(100))
 	require.Contains(t, rendered, "final-output")
 	require.False(t, live.SetLiveOutput("late chunk"), "late chunks are ignored after the result")
@@ -72,7 +76,7 @@ func TestLiveOutputShowsTailWhenCollapsed(t *testing.T) {
 	rendered := ansi.Strip(item.Render(100))
 	require.Contains(t, rendered, "LASTLINE")
 	require.NotContains(t, rendered, "FIRSTLINE")
-	require.Contains(t, rendered, "90 lines hidden")
+	require.Contains(t, rendered, "已折叠 90 行")
 
 	item.(Expandable).ToggleExpanded()
 	expanded := ansi.Strip(item.Render(100))
@@ -88,7 +92,7 @@ func TestLiveOutputControlOnlyFallsBackToHeader(t *testing.T) {
 	item := NewBashToolMessageItem(&sty, tc, nil, false, "")
 	item.(LiveOutputItem).SetLiveOutput("\x1b[?25l")
 
-	require.Equal(t, "● Bash sleep 1", strings.TrimSpace(ansi.Strip(item.Render(100))))
+	require.Equal(t, "├─ ◇ Bash  sleep 1", strings.TrimSpace(ansi.Strip(item.Render(100))))
 }
 
 func TestLiveOutputIgnoredAndClearedWhenCanceled(t *testing.T) {
@@ -101,6 +105,6 @@ func TestLiveOutputIgnoredAndClearedWhenCanceled(t *testing.T) {
 
 	require.True(t, live.SetLiveOutput("running..."))
 	item.SetStatus(ToolStatusCanceled)
-	require.Contains(t, ansi.Strip(item.Render(100)), "Canceled.")
+	require.Contains(t, ansi.Strip(item.Render(100)), "已取消。")
 	require.False(t, live.SetLiveOutput("late chunk"))
 }

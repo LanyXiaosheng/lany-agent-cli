@@ -2212,11 +2212,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The user's choice wins over a host theme's override.
 		m.isTransparent = msg.transparent
 		m.hostTheme.transparent = false
-		status := "disabled"
+		status := "关闭"
 		if msg.transparent {
-			status = "enabled"
+			status = "开启"
 		}
-		cmds = append(cmds, util.ReportInfo("Transparent background "+status))
+		cmds = append(cmds, util.ReportInfo("透明背景已"+status))
 	case util.ClearStatusMsg:
 		m.status.ClearInfoMsg(msg.Seq)
 	case completions.CompletionItemsLoadedMsg:
@@ -3049,7 +3049,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionNewSession:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 			break
 		}
 		if cmd := m.newSession(); cmd != nil {
@@ -3072,7 +3072,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			break
 		}
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before summarizing session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再整理会话…"))
 			break
 		}
 		cmds = append(cmds, func() tea.Msg {
@@ -3103,7 +3103,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			break
 		}
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before previewing a checkpoint..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再预览检查点…"))
 			break
 		}
 		cmds = append(cmds, func() tea.Msg {
@@ -3126,7 +3126,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionRestoreSummarize:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before restoring the checkpoint..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再恢复检查点…"))
 			break
 		}
 		cmds = append(cmds, tea.Sequence(
@@ -3203,7 +3203,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.applyTheme(newStyles)
 		m.preThemeStyles = nil
 		m.userAppliedTheme()
-		cmds = append(cmds, util.ReportInfo("Theme switched to "+themeName))
+		cmds = append(cmds, util.ReportInfo("已切换主题："+themeName))
 		m.userThemeSelected = true
 		m.dialog.CloseDialog(dialog.ThemeID)
 	case dialog.ActionPreviewTheme:
@@ -3375,7 +3375,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			m.preThemeStyles = nil
 			m.userAppliedTheme()
 		}
-		cmds = append(cmds, util.ReportInfo("Deleted theme "+msg.Name))
+		cmds = append(cmds, util.ReportInfo("已删除主题："+msg.Name))
 		m.dialog.CloseDialog(dialog.ThemeID)
 		m.openThemeDialog()
 	case dialog.ActionToggleMouseSupport:
@@ -3395,11 +3395,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 				return util.ReportError(err)()
 			}
 
-			status := "disabled"
+			status := "关闭"
 			if newValue {
-				status = "enabled"
+				status = "开启"
 			}
-			return util.NewInfoMsg("Mouse support " + status)
+			return util.NewInfoMsg("鼠标支持已" + status)
 		})
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionQuit:
@@ -3420,7 +3420,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, tea.Sequence(m.applySkillToggle(msg), m.refreshSkillOverrides()))
 	case dialog.ActionInitializeProject:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before summarizing session..."))
+			cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再整理会话…"))
 			break
 		}
 		cmds = append(cmds, m.initializeProject())
@@ -4103,7 +4103,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		case key.Matches(msg, m.keyMap.Suspend):
 			if m.isAgentBusy() {
-				cmds = append(cmds, util.ReportWarn("Agent is busy, please wait..."))
+				cmds = append(cmds, util.ReportWarn("Agent 正在忙，请稍候…"))
 				return true
 			}
 			cmds = append(cmds, tea.Suspend)
@@ -4120,7 +4120,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			if m.toggleMode(permission.PermissionModeYolo) {
 				cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
 			} else {
-				cmds = append(cmds, util.ReportInfo("Yolo mode disabled"))
+				cmds = append(cmds, util.ReportInfo("已关闭 YOLO 模式"))
 			}
 			return true
 		case key.Matches(msg, m.keyMap.ModeMenu) && m.modeMenuAvailable():
@@ -4271,7 +4271,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 
 			case key.Matches(msg, m.keyMap.Editor.SendMessage):
 				if m.modeSwitching {
-					cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
+					cmds = append(cmds, util.ReportInfo("正在切换输入模式，请稍候…"))
 					break
 				}
 				prevHeight := m.textarea.Height()
@@ -4332,7 +4332,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					break
 				}
 				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+					cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 					break
 				}
 				if cmd := m.newSession(); cmd != nil {
@@ -4515,7 +4515,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					break
 				}
 				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
+					cmds = append(cmds, util.ReportWarn("Agent 正在忙，请等它完成后再新建会话…"))
 					break
 				}
 				m.focus = uiFocusEditor
@@ -5981,7 +5981,7 @@ func permissionModeName(mode permission.PermissionMode) string {
 // somewhere rather than switching something off.
 func (m *UI) toggleModeAndReport(target permission.PermissionMode) tea.Cmd {
 	if !m.toggleMode(target) {
-		return util.ReportInfo("Permission mode: " + permissionModeName(permission.PermissionModeNormal))
+		return util.ReportInfo("权限模式：" + permissionModeName(permission.PermissionModeNormal))
 	}
 	switch target {
 	case permission.PermissionModeSysadmin:
@@ -5989,7 +5989,7 @@ func (m *UI) toggleModeAndReport(target permission.PermissionMode) tea.Cmd {
 	case permission.PermissionModeYolo:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
 	default:
-		return util.ReportInfo("Permission mode: " + permissionModeName(target))
+		return util.ReportInfo("权限模式：" + permissionModeName(target))
 	}
 }
 
@@ -6072,7 +6072,7 @@ func (m *UI) bangPromptFunc(info textarea.PromptInfo) string {
 // reading the position off the current state. Sysadmin is palette-only.
 func (m *UI) toggleInputMode() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
+		return util.ReportWarn("Agent 正在忙，请等它完成后再切换输入模式…")
 	}
 	if m.mode == uiInputModePlan {
 		// Second step: plan -> YOLO coding. A permissive mode carried into
@@ -6097,7 +6097,7 @@ func (m *UI) toggleInputMode() tea.Cmd {
 // either way.
 func (m *UI) switchPlanToYolo() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
+		return util.ReportWarn("Agent 正在忙，请等它完成后再切换输入模式…")
 	}
 	// Idempotent by design: a sysadmin session carried into plan mode keeps
 	// its mode rather than being knocked down to plain YOLO.
@@ -6434,10 +6434,10 @@ func (m *UI) insertFileCompletion(path string) tea.Cmd {
 
 	fileCmd := func() tea.Msg {
 		if !m.currentModelSupportsImages() && common.IsImagePath(path) {
-			return util.NewWarnMsg("The current model does not support image attachments")
+			return util.NewWarnMsg("当前模型不支持图片附件")
 		}
 		if !m.currentModelSupportsAudio() && common.IsAudioPath(path) {
-			return util.NewWarnMsg("The current model does not support audio attachments")
+			return util.NewWarnMsg("当前模型不支持音频附件")
 		}
 
 		absPath, _ := filepath.Abs(path)
@@ -6518,10 +6518,10 @@ func (m *UI) insertMCPResourceCompletion(item completions.ResourceCompletionValu
 		}
 
 		if !m.currentModelSupportsImages() && strings.HasPrefix(mimeType, "image/") {
-			return util.NewWarnMsg("The current model does not support image attachments")
+			return util.NewWarnMsg("当前模型不支持图片附件")
 		}
 		if !m.currentModelSupportsAudio() && strings.HasPrefix(mimeType, "audio/") {
-			return util.NewWarnMsg("The current model does not support audio attachments")
+			return util.NewWarnMsg("当前模型不支持音频附件")
 		}
 
 		return message.Attachment{
@@ -7556,7 +7556,7 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 // openFilesDialog opens the file picker dialog.
 func (m *UI) openFilesDialog() tea.Cmd {
 	if !m.currentModelSupportsImages() {
-		return util.ReportWarn("The current model does not support image attachments")
+		return util.ReportWarn("当前模型不支持图片附件")
 	}
 	if m.dialog.ContainsDialog(dialog.FilePickerID) {
 		// Bring to front
@@ -7998,7 +7998,7 @@ func (m *UI) showTerminal(session *shell.InteractiveSession) tea.Cmd {
 		return nil
 	}
 	if session.Exited() {
-		return util.ReportInfo("The terminal has already exited")
+		return util.ReportInfo("终端已经退出")
 	}
 
 	switch {
@@ -8137,7 +8137,7 @@ func (m *UI) flashTerminalBell() tea.Cmd {
 		return nil
 	}
 	m.lastTerminalBell = bell
-	return util.ReportInfo("Terminal bell")
+	return util.ReportInfo("终端响铃")
 }
 
 // watchTerminalSession waits for the session to change or exit and turns
@@ -8670,7 +8670,7 @@ func (m *UI) handlePasteMsg(msg tea.PasteMsg) tea.Cmd {
 		return func() tea.Msg {
 			content := []byte(msg.Content)
 			if int64(len(content)) > common.MaxAttachmentSize {
-				return util.ReportWarn("Paste is too big (>5mb)")
+				return util.ReportWarn("粘贴内容太大（>5MB）")
 			}
 			name := fmt.Sprintf("paste_%d.txt", m.pasteIdx())
 			mimeBufferSize := min(512, len(content))
@@ -8709,10 +8709,10 @@ func (m *UI) handlePasteMsg(msg tea.PasteMsg) tea.Cmd {
 		return cmd
 	}
 	if !m.currentModelSupportsImages() && slices.ContainsFunc(paths, common.IsImagePath) {
-		return util.ReportWarn("The current model does not support image attachments")
+		return util.ReportWarn("当前模型不支持图片附件")
 	}
 	if !m.currentModelSupportsAudio() && slices.ContainsFunc(paths, common.IsAudioPath) {
-		return util.ReportWarn("The current model does not support audio attachments")
+		return util.ReportWarn("当前模型不支持音频附件")
 	}
 
 	var cmds []tea.Cmd
@@ -8746,10 +8746,10 @@ func (m *UI) handleFilePathPaste(path string) tea.Cmd {
 			return util.ReportError(err)
 		}
 		if fileInfo.IsDir() {
-			return util.ReportWarn("Cannot attach a directory")
+			return util.ReportWarn("不能附加目录")
 		}
 		if fileInfo.Size() > common.MaxAttachmentSize {
-			return util.ReportWarn("File is too big (>5mb)")
+			return util.ReportWarn("文件太大（>5MB）")
 		}
 
 		content, err := os.ReadFile(path)
@@ -8787,7 +8787,7 @@ func (m *UI) pasteTextFromClipboard() tea.Msg {
 // interpreting clipboard text as a file path.
 func (m *UI) pasteImageFromClipboard() tea.Msg {
 	if !m.currentModelSupportsImages() {
-		return util.NewWarnMsg("The current model does not support image attachments")
+		return util.NewWarnMsg("当前模型不支持图片附件")
 	}
 	imageData, err := clipboard.Read(clipboard.FormatImage)
 	if int64(len(imageData)) > common.MaxAttachmentSize {

@@ -223,8 +223,11 @@ func TestAssistantMessageItem_NonPlanRepliesHaveNoPlanCard(t *testing.T) {
 			item := NewAssistantMessageItem(&sty, msg).(*AssistantMessageItem)
 			rendered := item.RawRender(72)
 
-			require.Equal(t, 1, lipgloss.Height(rendered), "non-plan replies must not receive card padding")
+			// The reply is the author header plus the content, with no
+			// plan card around it.
+			require.Equal(t, 2, lipgloss.Height(rendered), "non-plan replies must not receive card padding")
 			require.NotContains(t, rendered, "╭", "non-plan replies must not receive the plan-card border")
+			require.Contains(t, strings.Join(strings.Fields(ansi.Strip(rendered)), " "), strings.Join(strings.Fields(strings.ReplaceAll(tt.text, "<!-- CRUSH_PLAN_READY --> ", "")), " "))
 		})
 	}
 }

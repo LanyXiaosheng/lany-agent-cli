@@ -73,7 +73,7 @@ func TestModeMenuHitRowsMatchWhatIsDrawn(t *testing.T) {
 		require.Contains(t, lines[r.Min.Y], Mode(m).title(), "first row of %s", o.name)
 		require.Contains(t, lines[r.Max.Y-1], o.desc, "last row of %s", o.name)
 	}
-	require.Contains(t, lines[d.rows[ModeYolo].Min.Y], "YOLO MODE ✓", "the current mode is checked after its name")
+	require.Contains(t, lines[d.rows[ModeYolo].Min.Y], "YOLO模式 ✓", "the current mode is checked after its name")
 	require.NotContains(t, lines[d.rows[ModeNormal].Min.Y], "✓")
 }
 
@@ -102,7 +102,7 @@ func TestModeMenuFrameKeepsOneColor(t *testing.T) {
 			want = corner
 		}
 		require.Equal(t, want, corner, modeOptions[m].name)
-		require.Equal(t, want, color.RGBAModel.Convert(findCell(t, scr, y, "M").Style.Fg), "the title matches the border")
+		require.Equal(t, want, color.RGBAModel.Convert(findCell(t, scr, y, "工").Style.Fg), "the title matches the border")
 	}
 }
 
@@ -113,15 +113,15 @@ func TestModeMenuFocusTintsTheName(t *testing.T) {
 
 	rgba := func(c color.Color) color.Color { return color.RGBAModel.Convert(c) }
 	d, scr := newTestModeMenu(t, ModeSysadmin, 100, 40, false)
-	focused := findCell(t, scr, d.rows[ModeSysadmin].Min.Y, "S")
+	focused := findCell(t, scr, d.rows[ModeSysadmin].Min.Y, "超")
 	require.Equal(t, rgba(d.accent(ModeSysadmin)), rgba(focused.Style.Fg))
 	require.Nil(t, focused.Style.Bg, "the focused mode has no raised background")
-	other := findCell(t, scr, d.rows[ModePlan].Min.Y, "P")
+	other := findCell(t, scr, d.rows[ModePlan].Min.Y, "规")
 	require.Equal(t, rgba(d.com.Styles.Dialog.ModeMenu.Name.GetForeground()), rgba(other.Style.Fg))
 
 	descY := func(m Mode) int { return d.rows[m].Max.Y - 1 }
-	require.Equal(t, rgba(findCell(t, scr, descY(ModePlan), "P").Style.Fg),
-		rgba(findCell(t, scr, descY(ModeSysadmin), "N").Style.Fg), "descriptions keep one color")
+	require.Equal(t, rgba(findCell(t, scr, descY(ModePlan), "先").Style.Fg),
+		rgba(findCell(t, scr, descY(ModeSysadmin), "跳").Style.Fg), "descriptions keep one color")
 }
 
 // findCell returns the first cell on row y that holds content.
@@ -246,15 +246,15 @@ func TestModeMenuTagsTheDefault(t *testing.T) {
 	d, scr := newTestModeMenu(t, ModeNormal, 100, 40, false)
 	frame := d.frame
 	lines := strings.Split(screenText(scr), "\n")
-	require.Equal(t, "NORMAL MODE ✓ 1", rowWords(lines[d.rows[ModeNormal].Min.Y]))
+	require.Equal(t, "标准模式 ✓ 1", rowWords(lines[d.rows[ModeNormal].Min.Y]))
 	for _, m := range []Mode{ModePlan, ModeYolo, ModeSysadmin} {
-		require.NotContains(t, lines[d.rows[m].Min.Y], "(default)")
+		require.NotContains(t, lines[d.rows[m].Min.Y], "(默认)")
 	}
 
 	d.SetDefaultMode(ModeYolo)
 	lines = strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
-	require.Equal(t, "YOLO MODE (default) 3", rowWords(lines[d.rows[ModeYolo].Min.Y]))
-	require.NotContains(t, lines[d.rows[ModeNormal].Min.Y], "(default)")
+	require.Equal(t, "YOLO模式 (默认) 3", rowWords(lines[d.rows[ModeYolo].Min.Y]))
+	require.NotContains(t, lines[d.rows[ModeNormal].Min.Y], "(默认)")
 	require.Equal(t, frame, d.frame, "moving the default does not resize the menu")
 }
 
@@ -342,7 +342,7 @@ func TestModeMenuDefaultKey(t *testing.T) {
 	dKey := tea.KeyPressMsg{Code: 'd', Text: "d"}
 	require.Nil(t, d.HandleMsg(dKey))
 	lines := strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
-	require.Contains(t, lines[d.frame.Min.Y], "Set default", "the title says what the next pick does")
+	require.Contains(t, lines[d.frame.Min.Y], "设为默认模式", "the title says what the next pick does")
 	require.Equal(t, "1-4/enter", d.ShortHelp()[0].Help().Key)
 	require.Equal(t, ActionSetDefaultMode{Mode: ModeYolo}, d.HandleMsg(modeKey("3")))
 	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(modeKey("3")), "it is used up by one pick")
@@ -381,7 +381,7 @@ func TestModeMenuConfirmsSysadminDefault(t *testing.T) {
 
 	require.IsType(t, ActionCmd{}, d.HandleMsg(shift4), "the first request only warns")
 	lines := strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
-	require.Contains(t, lines[d.rows[ModeSysadmin].Min.Y], "(again to confirm)")
+	require.Contains(t, lines[d.rows[ModeSysadmin].Min.Y], "（再按一次确认）")
 	require.Nil(t, d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyLeftShift, Mod: tea.ModShift}), "pressing shift alone keeps it pending")
 	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(shift4))
 

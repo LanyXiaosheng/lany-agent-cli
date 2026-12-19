@@ -198,7 +198,7 @@ func (e *questionEditor) drawFillIn(lines *[]contentLine, innerWidth int, bar, f
 		}
 		return
 	}
-	*lines = append(*lines, contentLine{text: bar + fillPrefix + bodyStyle.Render("Something else?"), cursorItem: isActive, choiceIdx: -1})
+	*lines = append(*lines, contentLine{text: bar + fillPrefix + bodyStyle.Render("其他答案？"), cursorItem: isActive, choiceIdx: -1})
 }
 
 // drawNote appends note rows to lines for the given key. When the

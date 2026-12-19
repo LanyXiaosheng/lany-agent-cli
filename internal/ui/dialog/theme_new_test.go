@@ -35,12 +35,12 @@ func TestThemeNewNoReservedErrorSpace(t *testing.T) {
 	// Border, title, blank, input, blank, help, border.
 	got := rows()
 	require.Len(t, got, 7, strings.Join(got, "\n"))
-	require.Contains(t, got[5], "enter create")
+	require.Contains(t, got[5], "enter 创建")
 
 	d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.NotEmpty(t, d.err)
 	got = rows()
 	require.Greater(t, len(got), 7)
-	require.Contains(t, got[len(got)-2], "enter create")
+	require.Contains(t, got[len(got)-2], "enter 创建")
 	require.Empty(t, got[len(got)-3])
 }

@@ -30,8 +30,8 @@ func TestTogglesEmptyState(t *testing.T) {
 		// Border, title, blank, message, blank, help, border.
 		require.Lenf(t, rows, 7, "%s:\n%s", name, strings.Join(lines, "\n"))
 		require.Empty(t, rows[2], name)
-		require.Contains(t, rows[3], "configured", name)
+		require.Contains(t, rows[3], "配置", name)
 		require.Empty(t, rows[4], name)
-		require.Equal(t, "esc exit", rows[5], name)
+		require.Equal(t, "esc 关闭", rows[5], name)
 	}
 }

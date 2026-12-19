@@ -323,12 +323,12 @@ func authSpinnerLine(t *styles.Styles, sp spinner.Model, width int, msg string) 
 func authSuccessParts(t *styles.Styles, width int) []authPart {
 	return []authPart{
 		authGapPart(),
-		authTextPart(t.Dialog.OAuth.Success.Width(width).Padding(0, 1).Render("Authentication successful!")),
+		authTextPart(t.Dialog.OAuth.Success.Width(width).Padding(0, 1).Render("认证成功！")),
 		authGapPart(),
 	}
 }
 
-// authErrorParts is a failed sign-in: an "Authentication failed." header
+// authErrorParts is a failed sign-in: an "认证失败。" header
 // and, when there is one, the reason below it, flattened onto one line
 // and wrapped to width. Both are inset by one cell and framed by blank
 // lines; the reason is cut short with an ellipsis when there is no room.
@@ -336,7 +336,7 @@ func authErrorParts(t *styles.Styles, width int, reason string) []authPart {
 	header := t.Dialog.OAuth.ErrorText.
 		Width(width).
 		Padding(0, 1).
-		Render("Authentication failed.")
+		Render("认证失败。")
 	reason = strings.Join(strings.Fields(reason), " ")
 	if reason == "" {
 		return []authPart{authGapPart(), authTextPart(header), authGapPart()}

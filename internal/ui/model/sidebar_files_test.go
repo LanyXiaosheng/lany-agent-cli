@@ -58,7 +58,7 @@ func TestSidebarFilesSection_Memoized(t *testing.T) {
 
 	// Clearing the session files shows the empty state.
 	u.sessionFiles = nil
-	require.Contains(t, stripANSI(u.sidebarFilesSection("/elsewhere", 30)), "None")
+	require.Contains(t, stripANSI(u.sidebarFilesSection("/elsewhere", 30)), "暂无")
 }
 
 // A theme change replaces the styles in place, keeping the pointer, so the

@@ -66,7 +66,7 @@ func TestAPIKeyInputConfigPathWraps(t *testing.T) {
 			lines := strings.Split(scr.String(), "\n")
 			start := -1
 			for i, l := range lines {
-				if strings.Contains(l, "global") {
+				if strings.Contains(l, "全局配置") {
 					start = i
 					break
 				}
@@ -141,7 +141,7 @@ func TestAPIKeyInputShrinksToShortScreen(t *testing.T) {
 		for h := 16; h >= 7; h-- {
 			m := newTestAPIKeyInput()
 			lines := drawFits(t, m, w, h)
-			require.Contains(t, strings.Join(lines, "\n"), "esc exit", "%dx%d", w, h)
+			require.Contains(t, strings.Join(lines, "\n"), "esc 关闭", "%dx%d", w, h)
 			cur := m.Draw(uv.NewScreenBuffer(w, h), uvRect(w, h))
 			require.NotNil(t, cur, "%dx%d", w, h)
 			require.Contains(t, lines[cur.Y], "> Paste", "%dx%d", w, h)

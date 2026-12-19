@@ -199,7 +199,9 @@ func TestAssistantSectionCache_ResizeInvalidatesAll(t *testing.T) {
 	// content so all three sections are exercised.
 	msg.Parts = append([]message.ContentPart{
 		message.ReasoningContent{
-			Thinking:   "Considering options.",
+			// Long enough that the collapsed summary strip truncates
+			// differently at each width.
+			Thinking:   strings.Repeat("Considering options. ", 12),
 			StartedAt:  testStartedAt,
 			FinishedAt: testFinishedAt,
 		},

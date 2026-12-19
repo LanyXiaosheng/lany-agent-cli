@@ -74,10 +74,10 @@ func TestCompactionCardSaysWhatItIs(t *testing.T) {
 	// across spans; the assertions are about what a person reads.
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Session Summary")
-	require.Contains(t, out, "Replaced 332 earlier messages • ~756.9K tokens")
-	require.Contains(t, out, "Kept the 231 most recent verbatim • ~573.8K tokens")
-	require.Contains(t, out, "Full transcript: /var/tmp/region.txt")
+	require.Contains(t, out, "会话摘要")
+	require.Contains(t, out, "替换了前 332 条消息 • 约 756.9K tokens")
+	require.Contains(t, out, "逐字保留最近 231 条 • 约 573.8K tokens")
+	require.Contains(t, out, "完整记录：/var/tmp/region.txt")
 	require.Contains(t, out, "Ship the parser", "the checkpoint itself still has to be readable")
 	require.NotContains(t, out, "compaction_info",
 		"the footer is machine-readable bookkeeping, not something to show a person")
@@ -107,7 +107,7 @@ func TestCompactionCardStreams(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Summarizing")
+	require.Contains(t, out, "正在整理")
 	require.NotContains(t, out, "Replaced ", "nothing has been replaced until the footer lands")
 }
 
@@ -119,7 +119,7 @@ func TestCompactionCardWithoutFooter(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Session Summary")
+	require.Contains(t, out, "会话摘要")
 	require.Contains(t, out, ">8")
 	require.NotContains(t, out, "Replaced ")
 }
@@ -160,7 +160,7 @@ func TestCompactionCardDoesNotInventCounts(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Session Summary")
+	require.Contains(t, out, "会话摘要")
 	require.NotContains(t, out, "Replaced 0")
 	require.NotContains(t, out, "Kept the 0")
 }
@@ -176,12 +176,12 @@ func TestCompactionCardShowsWhatSurvivesOfAPartialFooter(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Replaced 12 earlier messages • ~4K tokens")
+	require.Contains(t, out, "替换了前 12 条消息 • 约 4K tokens")
 	require.NotContains(t, out, "Kept the")
 }
 
 // TestFailedSummarizationIsNotCarded covers the partial checkpoint a failed
-// compaction leaves behind. Presenting it as a "Session Summary" would say the
+// compaction leaves behind. Presenting it as a "会话摘要" would say the
 // conversation above it had been replaced, when nothing was written and the
 // session still holds all of it.
 func TestFailedSummarizationIsNotCarded(t *testing.T) {
@@ -199,7 +199,7 @@ func TestFailedSummarizationIsNotCarded(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.NotContains(t, out, "Session Summary")
+	require.NotContains(t, out, "会话摘要")
 	require.NotContains(t, out, ">8", "a failure is not a checkpoint")
 	require.Contains(t, out, "provider exploded", "the failure has to stay visible")
 }
@@ -218,12 +218,12 @@ func TestCardDroppedWhenASummaryFailsMidFlight(t *testing.T) {
 	}
 	item := NewAssistantMessageItem(&sty, msg).(*AssistantMessageItem)
 
-	require.Contains(t, ansi.Strip(item.RawRender(76)), "Summarizing")
+	require.Contains(t, ansi.Strip(item.RawRender(76)), "正在整理")
 
 	msg.AddFinish(message.FinishReasonError, "provider exploded", "")
 
 	out := ansi.Strip(item.RawRender(76))
-	require.NotContains(t, out, "Summarizing")
+	require.NotContains(t, out, "正在整理")
 	require.NotContains(t, out, ">8")
 }
 
@@ -238,7 +238,7 @@ func TestCompactionCardSaysWhatMemoryItKeeps(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(76))
 
-	require.Contains(t, out, "Keeps 9 recorded memories verbatim across compactions")
+	require.Contains(t, out, "跨多次整理逐字保留 9 条记忆")
 }
 
 // TestCompactionCardShowsTheWholeTranscriptPath: the path is something to
@@ -253,7 +253,7 @@ func TestCompactionCardShowsTheWholeTranscriptPath(t *testing.T) {
 
 	out := ansi.Strip(item.RawRender(40))
 
-	require.Contains(t, out, "Full transcript: ~"+string(filepath.Separator))
+	require.Contains(t, out, "完整记录：~"+string(filepath.Separator))
 	require.NotContains(t, out, home.Dir())
 	var joined strings.Builder
 	for line := range strings.SplitSeq(out, "\n") {
@@ -261,5 +261,5 @@ func TestCompactionCardShowsTheWholeTranscriptPath(t *testing.T) {
 		joined.WriteString(strings.TrimRight(line, " "))
 	}
 	require.Contains(t, joined.String(), info.TranscriptPath[len(home.Dir()):])
-	require.Contains(t, joined.String(), "~756.9K tokens", "the note wraps rather than being cut")
+	require.Contains(t, joined.String(), "约 756.9K tokens", "the note wraps rather than being cut")
 }

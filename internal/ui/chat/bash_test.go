@@ -66,7 +66,7 @@ func TestBashToolMessageItem_TookHidesSubSecond(t *testing.T) {
 	}
 
 	require.NotContains(t, render(1500*time.Millisecond), "took", "quick commands show no duration")
-	require.Contains(t, render(3*time.Second), "took=3s")
+	require.Contains(t, render(3*time.Second), "PASS · 3s")
 }
 
 // TestBashToolMessageItem_LongCommandNotTruncated verifies that a
@@ -84,14 +84,24 @@ func TestBashToolMessageItem_LongCommandNotTruncated(t *testing.T) {
 		Finished: true,
 	}
 	ctx := &BashToolRenderContext{}
-	out := ansi.Strip(ctx.RenderTool(&sty, 120, &ToolRenderOpts{
+	// Collapsed calls are a single timeline row, which truncates the
+	// command. Expanding the card wraps it in full instead.
+	collapsed := ansi.Strip(ctx.RenderTool(&sty, 120, &ToolRenderOpts{
 		ToolCall:        tc,
 		Result:          &message.ToolResult{ToolCallID: "bash3", Content: "out"},
 		Status:          ToolStatusSuccess,
 		ExpandedContent: false,
 	}))
+	require.Len(t, strings.Split(collapsed, "\n"), 1, "a collapsed call is one row")
 
-	require.NotContains(t, out, "…", "collapsed bash command must not be truncated")
+	out := ansi.Strip(ctx.RenderTool(&sty, 120, &ToolRenderOpts{
+		ToolCall:        tc,
+		Result:          &message.ToolResult{ToolCallID: "bash3", Content: "out"},
+		Status:          ToolStatusSuccess,
+		ExpandedContent: true,
+	}))
+
+	require.NotContains(t, out, "…", "expanded bash command must not be truncated")
 	require.Contains(t, out, longCmd[strings.LastIndex(longCmd, "a")-10:], "end of command must be visible")
 }
 
@@ -118,13 +128,17 @@ func TestBashToolMessageItem_OutputDefaultsCollapsed(t *testing.T) {
 	require.True(t, ok, "NewBashToolMessageItem must return a *BashToolMessageItem")
 	require.False(t, bash.expandedContent, "bash items must default to collapsed")
 
+	// Collapsed calls are a single timeline row: the output appears once
+	// the card is expanded.
 	renderCollapsed := ansi.Strip(bash.RawRender(120))
-	require.Contains(t, renderCollapsed, "line10")
+	require.NotContains(t, renderCollapsed, "line10")
 	require.NotContains(t, renderCollapsed, "line20")
-	require.Contains(t, renderCollapsed, "… (10 lines hidden)")
+	require.Contains(t, renderCollapsed, "PASS")
 
 	require.True(t, bash.ToggleExpanded(), "first toggle should report expanded")
-	require.Contains(t, ansi.Strip(bash.RawRender(120)), "line20")
+	expanded := ansi.Strip(bash.RawRender(120))
+	require.Contains(t, expanded, "line10")
+	require.Contains(t, expanded, "line20")
 }
 
 // TestToolOutputPlainContent_SingleHiddenLineShown verifies that
@@ -145,7 +159,7 @@ func TestToolOutputPlainContent_SingleHiddenLineShown(t *testing.T) {
 	lines = append(lines, "line12")
 	out = ansi.Strip(toolOutputPlainContent(&sty, strings.Join(lines, "\n"), 80, false))
 	require.NotContains(t, out, "line12")
-	require.Contains(t, out, "2 lines hidden")
+	require.Contains(t, out, "已折叠 2 行")
 }
 
 // renderTool renders a finished tool call with the given input and result
@@ -176,8 +190,10 @@ func TestBashToolMessageItem_CwdHint(t *testing.T) {
 
 	workspace := t.TempDir()
 	ctx := &BashToolRenderContext{workingDir: workspace}
+	// The collapsed timeline row drops the cwd option, so the hint is
+	// checked on the expanded card.
 	render := func(input, metadata map[string]any) string {
-		return renderTool(t, ctx, "bash", input, metadata, false, false)
+		return renderTool(t, ctx, "bash", input, metadata, true, false)
 	}
 
 	out := render(map[string]any{"command": "go test ./...", "working_dir": filepath.Join(workspace, "internal", "ui")}, nil)
@@ -281,27 +297,35 @@ func TestBashToolMessageItem_DescriptionHeader(t *testing.T) {
 
 	longDesc := map[string]any{"command": "echo hi", "description": strings.Repeat("d", 200)}
 
+	// Collapsed calls are one timeline row: the description is truncated
+	// there and the command waits for the expanded card.
 	collapsed := render(longDesc, false, false)
+	require.Len(t, collapsed, 1, "a collapsed call is one row")
 	require.Contains(t, collapsed[0], "…")
-	require.LessOrEqual(t, lipgloss.Width(collapsed[0]), cappedMessageWidth(120))
-	require.Empty(t, strings.TrimSpace(collapsed[1]), "a blank line separates description and command")
-	require.Regexp(t, commandLine, collapsed[2], "command lines up with the tool name")
+	require.LessOrEqual(t, lipgloss.Width(collapsed[0]), 120)
 
 	expanded := render(longDesc, true, false)
 	joined := strings.Join(expanded, "\n")
 	require.NotContains(t, joined, "…", "expanded description wraps instead of truncating")
 	require.Regexp(t, `^\s+d+\s*$`, expanded[1])
-	require.Regexp(t, commandLine, expanded[len(expanded)-3])
+	require.Empty(t, strings.TrimSpace(expanded[2]), "a blank line separates description and command")
+	require.Regexp(t, commandLine, expanded[3], "command lines up with the tool name")
 
+	// The collapsed row flattens a multi-line description onto one line;
+	// expanding keeps the authored break.
 	multi := map[string]any{"command": "echo hi", "description": "run the echo\nthen the suite"}
-	require.NotContains(t, strings.Join(render(multi, false, false), "\n"), "then the suite")
+	collapsedMulti := render(multi, false, false)
+	require.Len(t, collapsedMulti, 1)
+	require.Contains(t, collapsedMulti[0], "run the echo then the suite")
 	require.Contains(t, strings.Join(render(multi, true, false), "\n"), "then the suite")
 
-	out := render(map[string]any{"command": "sleep 5", "description": "wait", "run_in_background": true}, false, false)
-	require.Contains(t, out[0], "wait (background=true)")
+	// Options such as background and cwd show on the expanded card; the
+	// collapsed timeline row only has the description and its badge.
+	out := render(map[string]any{"command": "sleep 5", "description": "wait", "run_in_background": true}, true, false)
+	require.Contains(t, strings.Join(out, "\n"), "wait (background=true)")
 
-	out = render(map[string]any{"command": "echo hi", "working_dir": filepath.Join(workspace, "sub"), "description": "do things"}, false, false)
-	require.Contains(t, out[0], "Bash do things (cwd=sub)")
+	out = render(map[string]any{"command": "echo hi", "working_dir": filepath.Join(workspace, "sub"), "description": "do things"}, true, false)
+	require.Contains(t, strings.Join(out, "\n"), "do things (cwd=sub)")
 
 	out = render(map[string]any{"command": "echo hi", "description": "do things"}, false, true)
 	require.Contains(t, out[0], "echo hi", "nested calls keep the plain command header")

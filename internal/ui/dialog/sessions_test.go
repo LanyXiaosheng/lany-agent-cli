@@ -48,10 +48,10 @@ func TestSessionsHelpKeepsEsc(t *testing.T) {
 		d := newSessionMouseDialog(t, []session.Session{{ID: "a", Title: "alpha"}}, "a")
 		text := strings.Join(drawFits(t, d, w, 30), "\n")
 		if w == 100 {
-			require.Contains(t, text, "↑/↓ choose")
+			require.Contains(t, text, "↑/↓ 选择")
 		}
-		require.Contains(t, text, "enter open")
-		require.Contains(t, text, "esc exit")
+		require.Contains(t, text, "enter 打开")
+		require.Contains(t, text, "esc 关闭")
 	}
 }
 

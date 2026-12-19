@@ -25,10 +25,10 @@ func TestSubagentReportAlignsWithHeader(t *testing.T) {
 	item := NewSubAgentReportItem(&sty, message.SubAgentReport{Label: "bjorn-date-impl", Model: "hyper/glm-5", Output: "All done."})
 	lines := renderPlain(t, item)
 
-	require.Contains(t, lines[0], "Subagent Report → Björn date-impl (model=hyper/glm-5)")
-	headerText := ansi.StringWidth(lines[0][:strings.Index(lines[0], "Subagent Report")])
-	body := lines[2]
-	require.Equal(t, headerText, len(body)-len(strings.TrimLeft(body, " ")), "body: %q", body)
+	require.Contains(t, strings.Join(strings.Fields(lines[0]), " "), "Subagent Report → Björn date-impl (model=hyper/glm-5)")
+	body := lines[1]
+	// The body starts in the column of the header's own text, not the rail.
+	require.Equal(t, "│  All done.", strings.TrimRight(body, " "))
 }
 
 // A follow-up names its subagent and shows the message as prose, not the
@@ -47,7 +47,7 @@ func TestAgentSendShowsTheMessage(t *testing.T) {
 	}, false, "/tmp")
 	out := strings.Join(renderPlain(t, item), "\n")
 
-	require.Contains(t, out, "Message Subagent → Betty date-impl")
+	require.Contains(t, strings.Join(strings.Fields(out), " "), "Message Subagent → Betty date-impl")
 	require.Contains(t, out, "Please fix the lint.")
 	require.NotContains(t, out, `"label"`)
 	require.NotContains(t, out, "Delivered")
@@ -69,7 +69,7 @@ func TestDispatchHeaderShowsRunModel(t *testing.T) {
 		Metadata:   `{"label":"sasha-audit","run_model":"hyper/glm-5"}`,
 	}, false, "/tmp")
 	lines := renderPlain(t, item)
-	require.Contains(t, lines[0], "Create Subagent → Sasha audit (model=hyper/glm-5)")
+	require.Contains(t, strings.Join(strings.Fields(lines[0]), " "), "Create Subagent → Sasha audit (model=hyper/glm-5)")
 }
 
 // A long model name on a narrow pane is what hid the override's model: the
@@ -96,7 +96,7 @@ func TestAgentStatusRendersRows(t *testing.T) {
 	lines := renderPlain(t, item)
 
 	require.NotContains(t, lines[0], "→", "a status of every subagent names no target")
-	a, long := lines[2], lines[3]
+	a, long := lines[1], lines[2]
 	require.Contains(t, a, "✓ Betty a")
 	require.Contains(t, a, "finished 5m ago · 2 tool calls")
 	require.Contains(t, long, "running for 1m · 1 tool call · can write")
@@ -141,7 +141,7 @@ func TestDispatchAdoptsTheNameItWasGiven(t *testing.T) {
 		Metadata:   `{"label":"xochitl-audit"}`,
 	})
 	require.Equal(t, "xochitl-audit", dispatch.DispatchLabel())
-	require.Contains(t, renderPlain(t, dispatch)[0], "Create Subagent → Xóchitl audit")
+	require.Contains(t, ansi.Strip(strings.Join(strings.Fields(renderPlain(t, dispatch)[0]), " ")), "Create Subagent → Xóchitl audit")
 }
 
 // A busy subagent's item shows only its latest tool calls until expanded,

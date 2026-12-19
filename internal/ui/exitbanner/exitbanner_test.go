@@ -43,34 +43,34 @@ func TestRender(t *testing.T) {
 			name:   "compact with a session prints only the resume lines",
 			banner: config.ExitBannerCompact,
 			sess:   testSession(),
-			want:   []string{"Session", "Fix the flaky test", "Continue", "crush -s "},
+			want:   []string{"会话", "Fix the flaky test", "继续", "lany-agent-cli -s "},
 			// No logo, and no padding around the two lines.
-			notWant: []string{"Thanks for using Crush!"},
+			notWant: []string{"感谢使用 lany-agent-cli！"},
 		},
 		{
 			name:   "default with a session prints the logo and the resume lines",
 			banner: config.ExitBannerDefault,
 			sess:   testSession(),
-			want:   []string{"Thanks for using Crush!", "Session", "Fix the flaky test", "Continue"},
+			want:   []string{"感谢使用 lany-agent-cli！", "会话", "Fix the flaky test", "继续"},
 		},
 		{
 			name:   "default without a session still prints the logo",
 			banner: config.ExitBannerDefault,
-			want:   []string{"Thanks for using Crush!"},
+			want:   []string{"感谢使用 lany-agent-cli！"},
 			// The separator between logo and resume lines must not be left
 			// dangling when there is no session.
-			notWant: []string{"Continue"},
+			notWant: []string{"继续"},
 		},
 		{
 			name:   "unrecognized values fall back to the full banner",
 			banner: config.ExitBanner("wat"),
 			sess:   testSession(),
-			want:   []string{"Thanks for using Crush!", "Continue"},
+			want:   []string{"感谢使用 lany-agent-cli！", "继续"},
 		},
 		{
 			name: "zero value falls back to the full banner",
 			sess: testSession(),
-			want: []string{"Thanks for using Crush!", "Continue"},
+			want: []string{"感谢使用 lany-agent-cli！", "继续"},
 		},
 	}
 
@@ -163,11 +163,11 @@ func TestRenderUsesActiveTheme(t *testing.T) {
 		t.Run(string(banner), func(t *testing.T) {
 			t.Parallel()
 			got := Render(&theme, banner, testSession(), 100)
-			require.Contains(t, got, "\x1b[1mSession  \x1b[mFix the flaky test")
-			require.Contains(t, got, "\x1b[1mContinue \x1b[mcrush -s 3d4a966")
+			require.Contains(t, got, "\x1b[1m会话  \x1b[mFix the flaky test")
+			require.Contains(t, got, "\x1b[1m继续  \x1b[mlany-agent-cli -s 3d4a966")
 			if banner == config.ExitBannerDefault {
 				require.Contains(t, got, "38;2;86;205;120m")
-				require.Contains(t, got, "\n   Thanks for using Crush!")
+				require.Contains(t, got, "\n   感谢使用 lany-agent-cli！")
 			}
 		})
 	}

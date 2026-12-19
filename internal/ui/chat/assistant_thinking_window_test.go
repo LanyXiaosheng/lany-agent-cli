@@ -138,9 +138,9 @@ func TestThinkingWindow_ExpandedShortSkipsTailWindow(t *testing.T) {
 	out := item.thinkingSec.out
 	plain := ansi.Strip(out)
 
-	require.NotContains(t, plain, "earlier lines hidden",
+	require.NotContains(t, plain, "已省略前",
 		"short blocks must not show the tail-window affordance")
-	require.NotContains(t, plain, "lines hidden",
+	require.NotContains(t, plain, "已折叠",
 		"short expanded blocks must not show any truncation hint")
 	require.Contains(t, plain, "ln1 ",
 		"a fully expanded short block must include the very first source paragraph")
@@ -194,7 +194,7 @@ func TestThinkingWindow_TailWindowed(t *testing.T) {
 
 	tailPlain := ansi.Strip(tailItem.thinkingSec.out)
 
-	require.Contains(t, tailPlain, "earlier lines hidden",
+	require.Contains(t, tailPlain, "已省略前",
 		"tail-windowed render must include the affordance footer")
 	require.Contains(t, tailPlain, "ln5000",
 		"tail-windowed render must include the LAST source paragraph — we tailed, not headed")
@@ -251,7 +251,7 @@ func TestThinkingWindow_PromoteToFull(t *testing.T) {
 	require.Equal(t, thinkingTailWindow, item.thinkingViewMode)
 	_ = item.RawRender(width)
 	tailOut := item.thinkingSec.out
-	require.Contains(t, ansi.Strip(tailOut), "earlier lines hidden")
+	require.Contains(t, ansi.Strip(tailOut), "已省略前")
 
 	require.True(t, item.ToggleExpanded(), "second toggle stays expanded (full)")
 	require.Equal(t, thinkingFullExpanded, item.thinkingViewMode)
@@ -259,7 +259,7 @@ func TestThinkingWindow_PromoteToFull(t *testing.T) {
 	fullOut := item.thinkingSec.out
 	fullPlain := ansi.Strip(fullOut)
 
-	require.NotContains(t, fullPlain, "earlier lines hidden",
+	require.NotContains(t, fullPlain, "已省略前",
 		"full expansion must drop the tail-window affordance")
 	require.Contains(t, fullPlain, "ln1 ",
 		"full expansion must include the first source paragraph")

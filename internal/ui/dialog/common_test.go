@@ -22,7 +22,7 @@ func TestPickersShowEmptyState(t *testing.T) {
 		t.Parallel()
 		d := newSessionMouseDialog(t, nil, "")
 		lines := drawFits(t, d, 100, 30)
-		require.Contains(t, strings.Join(lines, "\n"), "│ No sessions yet.")
+		require.Contains(t, strings.Join(lines, "\n"), "│ 暂无历史会话。")
 	})
 
 	t.Run("sessions no match", func(t *testing.T) {
@@ -32,7 +32,7 @@ func TestPickersShowEmptyState(t *testing.T) {
 			d.HandleMsg(keyMsg(r))
 		}
 		lines := drawFits(t, d, 100, 30)
-		require.Contains(t, strings.Join(lines, "\n"), "│ No matches.")
+		require.Contains(t, strings.Join(lines, "\n"), "│ 无匹配项。")
 	})
 
 	t.Run("channels none", func(t *testing.T) {
@@ -49,7 +49,7 @@ func TestPickersShowEmptyState(t *testing.T) {
 			d.HandleMsg(keyMsg(r))
 		}
 		lines := drawFits(t, d, 100, 30)
-		require.Contains(t, strings.Join(lines, "\n"), "│ No matches.")
+		require.Contains(t, strings.Join(lines, "\n"), "│ 无匹配项。")
 	})
 }
 

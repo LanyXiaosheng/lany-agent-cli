@@ -42,9 +42,9 @@ const maxCollapsedThinkingHeight = 10
 // normal live path, and restored sessions). Kept here as the single
 // source of truth so the render path and tests cannot drift apart.
 const (
-	refusalTagLabel = "REFUSED"
-	refusalTitle    = "Model refused to continue"
-	refusalDetails  = "The provider's safety classifier stopped this response before any usable content was produced. Rephrase the request, start a fresh session, or try a different model."
+	refusalTagLabel = "已拒绝"
+	refusalTitle    = "模型拒绝继续生成"
+	refusalDetails  = "服务商的安全分类器在产出可用内容之前中止了这次回复。请改写请求、新建会话，或换一个模型再试。"
 )
 
 // Default copy for a truncated-response banner. As with refusals, the
@@ -53,9 +53,9 @@ const (
 // looking complete. The hint matters: raising max tokens is the one
 // thing the user can do about it.
 const (
-	truncatedTagLabel = "TRUNCATED"
-	truncatedTitle    = "Response cut off at the token limit"
-	truncatedDetails  = "The model reached its output token limit and stopped mid-response. Raise the model's max tokens to get the full answer, or retry with a narrower request."
+	truncatedTagLabel = "已截断"
+	truncatedTitle    = "回复在 token 上限处被截断"
+	truncatedDetails  = "模型达到输出 token 上限，回复中途停止。提高该模型的 max tokens 可拿到完整答案，或用更聚焦的请求重试。"
 )
 
 // maxExpandedThinkingTailLines is the F5 tail-window cap. When the user
@@ -491,7 +491,7 @@ func (a *AssistantMessageItem) renderMessageContent(width int) (string, int) {
 			if len(a.message.ToolCalls()) > 0 {
 				break
 			}
-			banner = a.sty.Messages.AssistantCanceled.Render("Canceled")
+			banner = a.sty.Messages.AssistantCanceled.Render("已取消")
 		case a.message.IsErrorLike(), a.message.IsTruncated():
 			// ERROR, REFUSED and TRUNCATED all render through the same
 			// banner section: a tag, a one-line title, and the details
@@ -1068,11 +1068,11 @@ func (a *AssistantMessageItem) renderCompactionCard(width int) string {
 	text := a.message.Content().Text
 	streaming := !a.message.IsFinished()
 
-	title := "Session Summary"
+	title := "会话摘要"
 	if streaming {
 		// The footer lands last, so there is nothing to report about what was
 		// replaced until the checkpoint is finished.
-		title = "Summarizing\u2026"
+		title = "正在整理\u2026"
 	}
 	parts := []string{
 		a.sty.Messages.CompactionScissors.Render(scissorsLine(width)),
@@ -1127,21 +1127,21 @@ func (a *AssistantMessageItem) compactionNote(text string, streaming bool, width
 	var lines []string
 	if info.ReplacedMessages > 0 {
 		lines = append(lines, fmt.Sprintf(
-			"Replaced %d earlier messages \u2022 ~%s tokens",
+			"替换了前 %d 条消息 \u2022 约 %s tokens",
 			info.ReplacedMessages, formatTokenCount(info.ReplacedTokens)))
 	}
 	if info.KeptMessages > 0 {
 		lines = append(lines, fmt.Sprintf(
-			"Kept the %d most recent verbatim \u2022 ~%s tokens",
+			"逐字保留最近 %d 条 \u2022 约 %s tokens",
 			info.KeptMessages, formatTokenCount(info.KeptTokens)))
 	}
 	if info.Observed > 0 {
 		lines = append(lines, fmt.Sprintf(
-			"Keeps %d recorded memories verbatim across compactions",
+			"跨多次整理逐字保留 %d 条记忆",
 			info.Observed))
 	}
 	if info.TranscriptPath != "" {
-		lines = append(lines, "Full transcript: "+home.Short(info.TranscriptPath))
+		lines = append(lines, "完整记录："+home.Short(info.TranscriptPath))
 	}
 	// Wrapped rather than cut, so the whole transcript path stays there to
 	// open, breaking at the separators of either kind of path.
@@ -1361,7 +1361,7 @@ func (a *AssistantMessageItem) HandleMouseClickCmd(btn ansi.MouseButton, x, y in
 func (a *AssistantMessageItem) HandleKeyEvent(key tea.KeyMsg) (bool, tea.Cmd) {
 	if k := key.String(); k == "c" || k == "y" {
 		text := a.message.Content().Text
-		return true, common.CopyToClipboard(text, "Message copied to clipboard")
+		return true, common.CopyToClipboard(text, "消息已复制到剪贴板")
 	}
 	return false, nil
 }

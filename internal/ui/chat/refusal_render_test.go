@@ -34,7 +34,7 @@ func TestRefusalFinishRendersBanner(t *testing.T) {
 	out := item.Render(80)
 	require.Contains(t, out, refusalTagLabel, "banner tag")
 	require.Contains(t, out, refusalTitle, "title")
-	require.Contains(t, strings.ToLower(out), "safety classifier", "details")
+	require.Contains(t, strings.ToLower(out), "安全分类器", "details")
 }
 
 // TestRefusalPersistedCopyWins asserts that when a finish part does

@@ -59,5 +59,5 @@ func TestSectionHeadersKeepRightPadding(t *testing.T) {
 func TestThemeListNewThemeUsesEllipsis(t *testing.T) {
 	t.Parallel()
 	text := strings.Join(drawFits(t, NewTheme(newPickerTestCommon()), 100, 30), "\n")
-	require.Contains(t, text, "New Theme…")
+	require.Contains(t, text, "新建主题…")
 }

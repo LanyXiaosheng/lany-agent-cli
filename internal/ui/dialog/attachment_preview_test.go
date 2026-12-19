@@ -47,7 +47,7 @@ func TestAttachmentPreviewShowsPictureInsideDialog(t *testing.T) {
 		scr := drawScreen(p, area)
 		_, ok := p.Image()
 		require.False(t, ok)
-		require.Contains(t, screenText(scr), "No preview for this file.")
+		require.Contains(t, screenText(scr), "该文件暂无预览。")
 	})
 }
 
@@ -77,7 +77,7 @@ func TestAttachmentPreviewBinaryFile(t *testing.T) {
 
 	p := newTestPreview(message.Attachment{FileName: "a.bin", MimeType: "application/octet-stream", Content: []byte{0, 1, 2}}, true)
 	scr := drawScreen(p, image.Rect(0, 0, 80, 30))
-	require.Contains(t, screenText(scr), "No preview for this file.")
+	require.Contains(t, screenText(scr), "该文件暂无预览。")
 }
 
 func TestAttachmentPreviewClickOutsideCloses(t *testing.T) {
