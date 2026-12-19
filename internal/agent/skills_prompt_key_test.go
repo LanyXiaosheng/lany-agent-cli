@@ -122,13 +122,15 @@ func TestExpandSlashPromptCustomCommand(t *testing.T) {
 }
 
 func TestSkillOverrideOptionsUseManagerCatalog(t *testing.T) {
-	coord := newGateTestCoordinator(t, false)
 	skill := &skills.Skill{
 		Name:          "managed-only",
 		Description:   "Managed skill.",
 		SkillFilePath: "/live/managed-only/SKILL.md",
 	}
-	coord.skillsMgr = skills.NewManager([]*skills.Skill{skill}, []*skills.Skill{skill}, nil)
+	// The manager is installed before buildAgent so the goroutines it
+	// starts see a stable value.
+	coord := newGateTestCoordinatorWithSkills(t, false,
+		skills.NewManager([]*skills.Skill{skill}, []*skills.Skill{skill}, nil))
 
 	pr, err := coord.newPrompt("coder", coord.skillOverrideOptions()...)
 	require.NoError(t, err)

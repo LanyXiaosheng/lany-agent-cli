@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,6 +19,14 @@ import (
 // small models selected so model resolution and the system-prompt build both
 // succeed without any network access.
 func newGateTestCoordinator(t *testing.T, interactive bool) *coordinator {
+	t.Helper()
+	return newGateTestCoordinatorWithSkills(t, interactive, nil)
+}
+
+// newGateTestCoordinatorWithSkills is newGateTestCoordinator with a skills
+// manager installed before the agent is built. buildAgent starts goroutines
+// that read the manager, so assigning it afterwards races with them.
+func newGateTestCoordinatorWithSkills(t *testing.T, interactive bool, skillsMgr *skills.Manager) *coordinator {
 	t.Helper()
 
 	env := testEnv(t)
@@ -45,6 +54,7 @@ func newGateTestCoordinator(t *testing.T, interactive bool) *coordinator {
 		filetracker: *env.filetracker,
 		agents:      make(map[string]SessionAgent),
 		interactive: interactive,
+		skillsMgr:   skillsMgr,
 	}
 
 	p, err := loadPrompt(cfg, "coder", prompt.WithWorkingDir(env.workingDir))
