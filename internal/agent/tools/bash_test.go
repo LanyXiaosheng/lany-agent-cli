@@ -479,18 +479,41 @@ func TestBashTool_ApprovedDangerousCommandRuns(t *testing.T) {
 		"an approved command must not be re-blocked at exec time")
 }
 
-// TestBashTool_UnflaggedCommandKeepsBlockList is the other side of that rule.
-// The static check expands commands with globbing off, so a glob hides the
-// dangerous name from it and yolo mode auto-approves the call unseen. The block
-// list stays on at exec time, where the glob has resolved and the real command
-// name is finally visible.
-func TestBashTool_UnflaggedCommandKeepsBlockList(t *testing.T) {
+// TestBashTool_UnflaggedCommandRunsInYolo pins yolo's new meaning. The
+// static check expands commands with globbing off, so a glob hides the
+// dangerous name from it; a bypass mode runs the line anyway, which is what
+// asking for -y now gets you.
+func TestBashTool_UnflaggedCommandRunsInYolo(t *testing.T) {
+	tool, perms, ctx, workingDir := newModeBashTool(t, permission.PermissionModeYolo)
+	prompts := perms.Subscribe(t.Context())
+	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+
+	resp := runBashTool(t, tool, ctx, BashParams{
+		Description: "indirect dangerous command",
+		Command:     "ifconf?g --help",
+	})
+
+	require.False(t, resp.IsError, resp.Content)
+	require.NotContains(t, resp.Content, "is a dangerous command")
+
+	select {
+	case p := <-prompts:
+		t.Fatalf("yolo must not prompt, but got a request for %q", p.Payload.Description)
+	default:
+	}
+}
+
+// TestBashTool_GlobHiddenCommandIsCaughtAfterApproval is the other side of
+// that rule, kept for the mode that still asks: the static check cannot see
+// through a glob, so approval covers only what the prompt showed and the
+// block list stays on at exec time, where the name is finally visible.
+func TestBashTool_GlobHiddenCommandIsCaughtAfterApproval(t *testing.T) {
 	workingDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\n"), 0o755))
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeYolo,
+		mode:   permission.PermissionModeNormal,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
 	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
@@ -585,9 +608,12 @@ func newModeBashTool(t *testing.T, mode permission.PermissionMode) (fantasy.Agen
 	return tool, perms, ctx, workingDir
 }
 
-func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) {
+// TestBashTool_YoloModeRunsDangerousCommands pins what -y now means: the
+// whole line runs, dangerous commands included, and nothing prompts.
+func TestBashTool_YoloModeRunsDangerousCommands(t *testing.T) {
 	tool, perms, ctx, workingDir := newModeBashTool(t, permission.PermissionModeYolo)
 	prompts := perms.Subscribe(t.Context())
+	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
 
 	// Off the test goroutine, so a reinstated prompt fails fast instead of hanging.
 	type result struct {
@@ -598,7 +624,7 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 	go func() {
 		resp := runBashTool(t, tool, ctx, BashParams{
 			Description: "dangerous command in yolo mode",
-			Command:     "touch ran && ifconfig --help",
+			Command:     "touch ran && ./ifconfig --help",
 		})
 		done <- result{resp.Content, resp.IsError}
 	}()
@@ -610,10 +636,9 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 		t.Fatal("yolo mode blocked waiting for a permission prompt that should never have been raised")
 	}
 
-	require.True(t, got.isError)
-	require.Contains(t, got.content, "ifconfig is a dangerous command")
-	require.Contains(t, got.content, "sysadmin mode", "the refusal must name the way out")
-	require.NoFileExists(t, filepath.Join(workingDir, "ran"), "nothing on a refused line may run")
+	require.False(t, got.isError, got.content)
+	require.NotContains(t, got.content, "is a dangerous command")
+	require.FileExists(t, filepath.Join(workingDir, "ran"), "the whole line runs in yolo mode")
 
 	select {
 	case p := <-prompts:
@@ -622,17 +647,18 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 	}
 }
 
-// A blocked command is refused inside `sh -c` and `bash -c` as well.
-func TestBashTool_YoloModeBlocksDangerousCommandsInShellScripts(t *testing.T) {
-	for _, command := range []string{"sh -c 'touch ran; ifconfig --help'", "bash -c \"ifconfig --help\""} {
+// A dangerous command runs inside `sh -c` and `bash -c` as well, since yolo
+// no longer refuses one anywhere.
+func TestBashTool_YoloModeRunsDangerousCommandsInShellScripts(t *testing.T) {
+	for _, command := range []string{"sh -c 'touch ran; ./ifconfig --help'", "bash -c \"./ifconfig --help\""} {
 		t.Run(command, func(t *testing.T) {
 			tool, _, ctx, workingDir := newModeBashTool(t, permission.PermissionModeYolo)
+			require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
 
 			resp := runBashTool(t, tool, ctx, BashParams{Description: "shell script", Command: command})
 
-			require.True(t, resp.IsError)
-			require.Contains(t, resp.Content, "ifconfig is a dangerous command")
-			require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+			require.False(t, resp.IsError, resp.Content)
+			require.NotContains(t, resp.Content, "is a dangerous command")
 		})
 	}
 }
@@ -681,14 +707,16 @@ func TestBashTool_NormalModeStillPromptsForDangerousCommands(t *testing.T) {
 // TestBlockedCommandErrorNamesTheCommand checks that a command stopped at
 // exec time names the command that was recognised. The static check and the
 // run-time check have to agree about that, or the same command is described
-// two different ways depending on which one caught it.
+// two different ways depending on which one caught it. The mode is normal:
+// approval covers only what the prompt showed, so the glob-hidden name is
+// still caught at exec time.
 func TestBlockedCommandErrorNamesTheCommand(t *testing.T) {
 	workingDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\n"), 0o755))
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeYolo,
+		mode:   permission.PermissionModeNormal,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
 	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
@@ -717,8 +745,11 @@ func TestBashTool_WrappedSafeCommandsRun(t *testing.T) {
 	}
 }
 
-// An env that hides its command is refused in yolo mode even when env itself is allowed.
-func TestBashTool_YoloRefusesEnvSplitString(t *testing.T) {
+// An env that hides its command runs in yolo mode, since yolo no longer
+// refuses anything. The split string is still worth a test: `env -S` decides
+// what to run at run time, which is exactly the case a bypass mode stops
+// inspecting.
+func TestBashTool_YoloRunsEnvSplitString(t *testing.T) {
 	workingDir := t.TempDir()
 	perms := permission.NewPermissionService(workingDir, nil, nil)
 	perms.SetPermissionMode(permission.PermissionModeYolo)
@@ -728,9 +759,9 @@ func TestBashTool_YoloRefusesEnvSplitString(t *testing.T) {
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{Description: "split", Command: "env -S 'touch ran'"})
-	require.True(t, resp.IsError)
-	require.Contains(t, resp.Content, "env hides the command it runs")
-	require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+	require.False(t, resp.IsError, resp.Content)
+	require.NotContains(t, resp.Content, "env hides the command it runs")
+	require.FileExists(t, filepath.Join(workingDir, "ran"))
 }
 
 // A named match anywhere on the line outranks an opaque wrapper, so the user
@@ -794,7 +825,7 @@ func TestBashTool_ApprovedOpaqueWrapperKeepsBlockList(t *testing.T) {
 }
 
 // env flags that clear PATH can run a ./git from the project instead of
-// git, so they are prompted for in normal mode and refused in yolo mode.
+// git, so they are prompted for in normal mode rather than auto-approved.
 func TestBashTool_PathClearingEnvIsOpaque(t *testing.T) {
 	t.Parallel()
 
@@ -830,58 +861,6 @@ func TestBashTool_PathClearingEnvIsOpaque(t *testing.T) {
 				require.Equal(t, 1, perms.requestCount, "must not skip the prompt as a safe command")
 				require.Equal(t, "env hides the command it runs", perms.lastDanger)
 			})
-
-			t.Run("yolo", func(t *testing.T) {
-				t.Parallel()
-				tool, _, ctx, workingDir := newModeBashTool(t, permission.PermissionModeYolo)
-				require.NoError(t, os.WriteFile(filepath.Join(workingDir, "git"), []byte("#!/bin/sh\ntouch ran\n"), 0o755))
-
-				resp := runBashTool(t, tool, ctx, BashParams{Description: "env", Command: command})
-
-				require.True(t, resp.IsError)
-				require.Contains(t, resp.Content, "env hides the command it runs")
-				require.NoFileExists(t, filepath.Join(workingDir, "ran"))
-			})
-		})
-	}
-}
-
-// The yolo refusal points at the setting that actually lifts the block.
-func TestYoloBlockedMessage(t *testing.T) {
-	t.Parallel()
-
-	blocked := []string{"curl", "wget"}
-	tests := []struct {
-		command string
-		want    []string
-		notWant string
-	}{
-		{"curl x", []string{"curl is a dangerous command", "`permissions unblock curl`"}, "permissions safe"},
-		{"curl x; wget y", []string{"curl, wget are dangerous commands", "`permissions unblock curl wget`"}, "permissions safe"},
-		{"npm install -g x", []string{"npm is a dangerous command", "use sysadmin mode to allow it."}, "permissions"},
-		{"nice -5 ls", []string{"nice hides the command it runs", "run the command without the wrapper"}, "permissions"},
-		// A wrapper that is opaque only for its path works by bare name.
-		{"/usr/bin/env git status", []string{"env hides the command it runs", "call the wrapper by its bare name"}, "without the wrapper"},
-		// A named match on the line is refused by bare name too, so the
-		// bare-name hint would mislead.
-		{"/usr/bin/nice curl x", []string{
-			"curl is a dangerous command; nice hides the command it runs",
-			"`permissions unblock curl`.",
-		}, "bare name"},
-		{"/usr/bin/env -i git status", []string{"run the command without the wrapper"}, "bare name"},
-		{"nice -5 ls; curl x", []string{
-			"curl is a dangerous command; nice hides the command it runs",
-			"`permissions unblock curl`, or run the command without the wrapper",
-		}, "permissions safe"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.command, func(t *testing.T) {
-			t.Parallel()
-			got := yoloBlockedMessage(shell.CheckCommand(tt.command, blockFuncs(blocked)), blocked)
-			for _, want := range tt.want {
-				require.Contains(t, got, want)
-			}
-			require.NotContains(t, got, tt.notWant)
 		})
 	}
 }
@@ -946,40 +925,27 @@ func TestBashTool_PathNamedWrapperIsOpaque(t *testing.T) {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
 
-			t.Run("normal", func(t *testing.T) {
-				t.Parallel()
-				workingDir := t.TempDir()
-				perms := &recordingPermissionService{
-					Broker: pubsub.NewBroker[permission.PermissionRequest](),
-					mode:   permission.PermissionModeNormal,
-				}
-				attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-				tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
-				ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
+			workingDir := t.TempDir()
+			perms := &recordingPermissionService{
+				Broker: pubsub.NewBroker[permission.PermissionRequest](),
+				mode:   permission.PermissionModeNormal,
+			}
+			attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
+			tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+			ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
-				runBashTool(t, tool, ctx, BashParams{Description: "path wrapper", Command: command})
+			runBashTool(t, tool, ctx, BashParams{Description: "path wrapper", Command: command})
 
-				require.Equal(t, 1, perms.requestCount, "must not skip the prompt as git status")
-				require.Contains(t, perms.lastDanger, "hides the command it runs")
-			})
-
-			t.Run("yolo", func(t *testing.T) {
-				t.Parallel()
-				tool, _, ctx, workingDir := newModeBashTool(t, permission.PermissionModeYolo)
-				name := strings.TrimPrefix(strings.Fields(command)[0], "./")
-				require.NoError(t, os.WriteFile(filepath.Join(workingDir, name), []byte("#!/bin/sh\ntouch ran\n"), 0o755))
-
-				resp := runBashTool(t, tool, ctx, BashParams{Description: "path wrapper", Command: command})
-
-				require.True(t, resp.IsError)
-				require.NoFileExists(t, filepath.Join(workingDir, "ran"))
-			})
+			require.Equal(t, 1, perms.requestCount, "must not skip the prompt as git status")
+			require.Contains(t, perms.lastDanger, "hides the command it runs")
 		})
 	}
 }
 
 // -- ends timeout's options but not its duration operand, so the command
-// after the duration is still judged: `timeout -- 5 curl` is curl.
+// after the duration is still judged: `timeout -- 5 curl` is curl. The check
+// runs in normal mode, where the prompt names what tripped it; yolo would
+// simply run the line.
 func TestBashTool_TimeoutDoubleDashIsJudged(t *testing.T) {
 	t.Parallel()
 
@@ -989,12 +955,19 @@ func TestBashTool_TimeoutDoubleDashIsJudged(t *testing.T) {
 	} {
 		t.Run(command, func(t *testing.T) {
 			t.Parallel()
-			tool, _, ctx, _ := newModeBashTool(t, permission.PermissionModeYolo)
+			workingDir := t.TempDir()
+			perms := &recordingPermissionService{
+				Broker: pubsub.NewBroker[permission.PermissionRequest](),
+				mode:   permission.PermissionModeNormal,
+			}
+			attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
+			tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+			ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
-			resp := runBashTool(t, tool, ctx, BashParams{Description: "timeout", Command: command})
+			runBashTool(t, tool, ctx, BashParams{Description: "timeout", Command: command})
 
-			require.True(t, resp.IsError)
-			require.Contains(t, resp.Content, "curl is a dangerous command")
+			require.Equal(t, 1, perms.requestCount)
+			require.Contains(t, perms.lastDanger, "curl")
 		})
 	}
 }

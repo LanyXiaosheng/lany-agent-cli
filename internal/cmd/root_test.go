@@ -39,6 +39,9 @@ func TestHasTerminal(t *testing.T) {
 // mode, where a project the server already has open keeps its mode: -yy must
 // not claim sysadmin mode it did not get, and a project an earlier client
 // left in sysadmin mode must not run that way without a word.
+// TestWarnPermissionMode covers the warning a project's mode earns. yolo and
+// sysadmin grant the same access now, so both are flagged: a project running
+// either way must not run that way without a word.
 func TestWarnPermissionMode(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +54,7 @@ func TestWarnPermissionMode(t *testing.T) {
 		name              string
 		requested, actual proto.WorkspacePermissionMode
 		wantKept          bool
-		wantSysadmin      bool
+		wantBypass        bool
 	}{
 		{"normal", normal, normal, false, false},
 		{"sysadmin granted", sysadmin, sysadmin, false, true},
@@ -59,7 +62,7 @@ func TestWarnPermissionMode(t *testing.T) {
 		{"sysadmin asked of a normal project", sysadmin, normal, true, false},
 		{"yolo asked of a normal project", yolo, normal, true, false},
 		{"server too old to report the mode", sysadmin, "", false, true},
-		{"default mode left to the server", "", yolo, false, false},
+		{"default mode left to the server", "", yolo, false, true},
 		{"default mode is sysadmin", "", sysadmin, false, true},
 		{"default mode on a server too old to report it", "", "", false, false},
 	}
@@ -69,7 +72,7 @@ func TestWarnPermissionMode(t *testing.T) {
 			var out bytes.Buffer
 			warnPermissionMode(&out, tt.requested, tt.actual)
 			require.Equal(t, tt.wantKept, bytes.Contains(out.Bytes(), []byte("already open on the server")), out.String())
-			require.Equal(t, tt.wantSysadmin, bytes.Contains(out.Bytes(), []byte(sysadminModeWarning)), out.String())
+			require.Equal(t, tt.wantBypass, bytes.Contains(out.Bytes(), []byte(sysadminModeWarning)), out.String())
 		})
 	}
 }

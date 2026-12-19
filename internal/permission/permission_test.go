@@ -83,6 +83,18 @@ func TestPermissionService_AllowedCommands(t *testing.T) {
 	}
 }
 
+// TestYoloAndSysadminGrantTheSameAccess pins the merge that made -y mean
+// what -yy means. The two modes still report different names, so a session
+// started with -yy keeps saying sysadmin, but nothing distinguishes what
+// they allow.
+func TestYoloAndSysadminGrantTheSameAccess(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []PermissionMode{PermissionModeYolo, PermissionModeSysadmin} {
+		require.True(t, mode.SkipsPrompts(), "%v must skip prompts", mode)
+	}
+}
+
 func TestModeRace(t *testing.T) {
 	svc := NewPermissionService("/tmp", nil, nil)
 	var wg sync.WaitGroup

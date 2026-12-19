@@ -298,10 +298,6 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 			}
 			mode := permissions.PermissionMode()
 			if !auto {
-				if check.Matched && mode.RefusesDangerous() {
-					return fantasy.NewTextErrorResponse(yoloBlockedMessage(check, blocked)), nil
-				}
-
 				// Path is only the working directory here, so key the
 				// session grant to the program being run, or to the exact
 				// command when a program-wide grant would be too broad.
@@ -343,9 +339,10 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 			// A match reaching here was approved at a prompt. Waive exactly
 			// what the prompt showed and keep the block list for
 			// everything else, so approving one command cannot carry
-			// another on the line past it.
+			// another on the line past it. A mode that skips prompts never
+			// approved anything, so it runs without the block list.
 			var blocksToUse []shell.BlockFunc
-			if mode != permission.PermissionModeSysadmin {
+			if !mode.SkipsPrompts() {
 				blocksToUse = shell.Approve(blockFuncs(blocked), check)
 			}
 			scope, err := jobs.Scope(ctx)
@@ -379,32 +376,6 @@ func autoApproved(ctx context.Context, command, dir string, check shell.CommandC
 		}
 	}
 	return true, ""
-}
-
-// yoloBlockedMessage names the way out so the model doesn't retry variations.
-// `permissions unblock` only lifts the flat command list, so it is offered
-// only for commands on it; the argument rules have no switch of their own.
-func yoloBlockedMessage(check shell.CommandCheck, blocked []string) string {
-	var fix string
-	unblockable := slices.DeleteFunc(slices.Clone(check.Names), func(name string) bool {
-		return !slices.Contains(blocked, name)
-	})
-	if len(unblockable) > 0 {
-		fix += ", or drop it from the block list with `permissions unblock " + strings.Join(unblockable, " ") + "`"
-	}
-	// A wrapper named by path is opaque only because it may be any file,
-	// so the way out is its bare name; anything else needs the wrapper gone.
-	// The bare name only helps when no command on the line is refused by
-	// name: `nice curl x` is still refused for curl.
-	byPath := len(check.Names) == 0 && slices.ContainsFunc(check.Wrappers, shell.OpaqueOnlyByPath)
-	hides := slices.ContainsFunc(check.Wrappers, func(argv []string) bool { return !shell.OpaqueOnlyByPath(argv) })
-	if byPath {
-		fix += ", or call the wrapper by its bare name instead of a path"
-	}
-	if hides || (check.Hidden && len(check.Wrappers) == 0) {
-		fix += ", or run the command without the wrapper"
-	}
-	return fmt.Sprintf("blocked: %s, and yolo mode blocks dangerous commands without asking. Tell the user: they can switch to normal mode to be asked about it or use sysadmin mode to allow it%s.", check.Blocked(), fix)
 }
 
 func executeBashCommand(ctx context.Context, params BashParams, shellOpts *shell.Options, spillDir string, maxBackgroundJobs int, jobs BackgroundJobs, scope shell.JobScope, progress *progressReporter) (fantasy.ToolResponse, error) {

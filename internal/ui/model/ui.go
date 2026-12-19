@@ -6222,7 +6222,7 @@ func (m *UI) switchPlanToYolo() tea.Cmd {
 // Mode banner copy shown in the status bar after switching modes.
 const (
 	planModeBannerMsg     = "Plan with LANY before generating any code."
-	yoloModeBannerMsg     = "System level commands stay blocked. The rest run unprompted."
+	yoloModeBannerMsg     = "All commands run unprompted, dangerous ones included. Use wisely."
 	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
 	codeModeBannerMsg     = "Back to coding. Tools that need permission ask first."
 )

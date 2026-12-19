@@ -89,20 +89,19 @@ type PermissionMode int
 const (
 	// PermissionModeNormal prompts for all non-safe commands.
 	PermissionModeNormal PermissionMode = iota
-	// PermissionModeYolo never prompts and refuses dangerous commands.
+	// PermissionModeYolo never prompts and allows dangerous commands too.
+	// It is the full-access mode reached by -y/--yolo, and -yy and
+	// --sysadmin are kept as synonyms so existing scripts keep working.
 	PermissionModeYolo
-	// PermissionModeSysadmin never prompts and refuses nothing.
+	// PermissionModeSysadmin never prompts and allows everything. It is
+	// the same access as yolo and differs only in the name it reports, so
+	// a session started with -yy still says "sysadmin" where it used to.
 	PermissionModeSysadmin
 )
 
 // SkipsPrompts reports whether the mode answers requests without asking.
 func (m PermissionMode) SkipsPrompts() bool {
 	return m == PermissionModeYolo || m == PermissionModeSysadmin
-}
-
-// RefusesDangerous reports whether a dangerous command is refused instead of asked about.
-func (m PermissionMode) RefusesDangerous() bool {
-	return m == PermissionModeYolo
 }
 
 type CreatePermissionRequest struct {
