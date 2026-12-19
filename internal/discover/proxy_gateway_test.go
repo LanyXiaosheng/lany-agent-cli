@@ -25,7 +25,7 @@ func TestProxyBypassLoopback(t *testing.T) {
 		"http://127.0.0.1:15721/v1/messages",
 		"http://localhost:3425/v1/chat/completions",
 	} {
-		req, err := http.NewRequest(http.MethodGet, raw, nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, raw, nil)
 		require.NoError(t, err)
 		p, err := httpx.ProxyBypassLoopback(req)
 		require.NoError(t, err)

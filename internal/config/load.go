@@ -698,7 +698,7 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 
 	// Auto-detect locally running Magpie (127.0.0.1:3425) and CC-Switch
 	// (127.0.0.1:15721) gateways unless already configured or disabled.
-	injectLocalGatewayProviders(c, knownProviderNames, env)
+	injectLocalGatewayProviders(ctx, c, knownProviderNames, env)
 
 	discovered := store.resolveDiscoveredModels(ctx, discoveryJobs(c, knownProviderNames), resolver)
 

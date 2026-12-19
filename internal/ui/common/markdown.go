@@ -127,6 +127,17 @@ func codeBlockStyle(style *chroma.Style) *chroma.Style {
 	return style
 }
 
+// isNoColor reports whether c is lipgloss's placeholder for an unset
+// color. The style getters return NoColor rather than nil, so nil checks
+// alone never catch an unset value.
+func isNoColor(c color.Color) bool {
+	if c == nil {
+		return true
+	}
+	_, isNo := c.(lipgloss.NoColor)
+	return isNo
+}
+
 // mdCacheMu guards mdCache, quietMDCache, userMDCache, and planMDCache.
 //
 // Lock ordering: when both mdCacheMu and rendererLocksMu are
@@ -232,18 +243,15 @@ func StepMarkdownRenderer(sty *styles.Styles, width int) *glamour.TermRenderer {
 	}
 	cfg := codeBlockConfig(sty.Markdown)
 	muted := "#8FA2B8"
-	if c := sty.Resource.DefaultDescFg; c != nil {
-		if _, isNo := c.(lipgloss.NoColor); !isNo {
-			r, g, b, _ := c.RGBA()
-			muted = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
-		}
+	if c := sty.Resource.DefaultDescFg; !isNoColor(c) {
+		r, g, b, _ := c.RGBA()
+		muted = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 	}
 	subStrong := "#CBD5E1"
-	if c := sty.Resource.Heading.GetForeground(); c != nil {
-		if _, isNo := c.(lipgloss.NoColor); !isNo {
-			r, g, b, _ := c.RGBA()
-			subStrong = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
-		}
+	// GetForeground reports an unset color as NoColor, never nil.
+	if c := sty.Resource.Heading.GetForeground(); !isNoColor(c) {
+		r, g, b, _ := c.RGBA()
+		subStrong = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 	}
 	cfg.Document.Color = &muted
 	cfg.Document.BackgroundColor = nil

@@ -2,9 +2,11 @@ package config
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -26,8 +28,12 @@ const (
 //
 // Probing runs concurrently with a tight 150ms TCP timeout on loopback, so
 // startup latency is imperceptible when neither gateway is running.
-func injectLocalGatewayProviders(c *Config, known map[string]bool, e env.Env) {
-	if IsClean() || e.Get("LANY_DISABLE_LOCAL_GATEWAYS") == "1" {
+func injectLocalGatewayProviders(ctx context.Context, c *Config, known map[string]bool, e env.Env) {
+	// The process env is checked as well as the passed env because tests
+	// build their own env maps and would otherwise still probe the
+	// developer's machine. IsClean reads the process env the same way.
+	if IsClean() || e.Get("LANY_DISABLE_LOCAL_GATEWAYS") == "1" ||
+		os.Getenv("LANY_DISABLE_LOCAL_GATEWAYS") == "1" {
 		return
 	}
 
@@ -94,7 +100,7 @@ func injectLocalGatewayProviders(c *Config, known map[string]bool, e env.Env) {
 			baseURL := cmp.Or(cand.envBaseURL, cand.defaultURL)
 			// Only auto-inject if the user explicitly set the env var OR the
 			// local gateway port is actively listening.
-			if cand.envBaseURL == "" && !isTCPListening(baseURL, localGatewayDialLimit) {
+			if cand.envBaseURL == "" && !isTCPListening(ctx, baseURL, localGatewayDialLimit) {
 				return
 			}
 			mu.Lock()
@@ -116,7 +122,7 @@ func injectLocalGatewayProviders(c *Config, known map[string]bool, e env.Env) {
 	}
 }
 
-func isTCPListening(rawURL string, timeout time.Duration) bool {
+func isTCPListening(ctx context.Context, rawURL string, timeout time.Duration) bool {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
 		return false
@@ -129,7 +135,8 @@ func isTCPListening(rawURL string, timeout time.Duration) bool {
 			host = net.JoinHostPort(host, "80")
 		}
 	}
-	conn, err := net.DialTimeout("tcp", host, timeout)
+	dialer := net.Dialer{Timeout: timeout}
+	conn, err := dialer.DialContext(ctx, "tcp", host)
 	if err != nil {
 		return false
 	}

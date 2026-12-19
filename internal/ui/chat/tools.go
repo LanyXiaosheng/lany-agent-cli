@@ -1012,13 +1012,21 @@ func capLineWidths(s string, width int) string {
 	return strings.Join(lines, "\n")
 }
 
+// isNoColor reports whether c is lipgloss's placeholder for an unset
+// color. The getters return NoColor rather than nil, so nil checks alone
+// never catch an unset value.
+func isNoColor(c color.Color) bool {
+	if c == nil {
+		return true
+	}
+	_, isNo := c.(lipgloss.NoColor)
+	return isNo
+}
+
 // toolCardBg returns the elevated card surface color when background fills are active.
 func toolCardBg(sty *styles.Styles) (color.Color, bool) {
 	bg := sty.Tool.ContentLine.GetBackground()
-	if bg == nil {
-		return nil, false
-	}
-	if _, isNoColor := bg.(lipgloss.NoColor); isNoColor {
+	if isNoColor(bg) {
 		return nil, false
 	}
 	return bg, true
@@ -1026,10 +1034,8 @@ func toolCardBg(sty *styles.Styles) (color.Color, bool) {
 
 // toolCardBorderColor returns a crisp, calm border hue for embedded cards.
 func toolCardBorderColor(sty *styles.Styles, status ToolStatus) color.Color {
-	if c := sty.Tool.Body.GetBorderLeftForeground(); c != nil {
-		if _, isNo := c.(lipgloss.NoColor); !isNo {
-			return c
-		}
+	if c := sty.Tool.Body.GetBorderLeftForeground(); !isNoColor(c) {
+		return c
 	}
 	return sty.Logo.FieldColor
 }
