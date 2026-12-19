@@ -399,13 +399,17 @@ func (p Palette) IsEmpty() bool {
 // ThemePalette returns the Palette for a built-in theme by name.
 // Returns an error if the theme is not recognized.
 func ThemePalette(name string) (Palette, error) {
-	optsFn, ok := builtinThemes[normalizeThemeName(name)]
-	if !ok {
-		return Palette{}, fmt.Errorf("unknown theme %q; available themes: %s", name, strings.Join(BuiltinThemeNames(), ", "))
+	key := normalizeThemeName(name)
+	if optsFn, ok := builtinThemes[key]; ok {
+		opts := optsFn()
+		opts.deriveDiffColors()
+		return PaletteFromOpts(opts), nil
 	}
-	opts := optsFn()
-	opts.deriveDiffColors()
-	return PaletteFromOpts(opts), nil
+	// Embedded JSON themes resolve through the same path user themes do.
+	if p, _, err := resolveThemePalette(key, map[string]bool{}); err == nil {
+		return p, nil
+	}
+	return Palette{}, fmt.Errorf("unknown theme %q; available themes: %s", name, strings.Join(BuiltinThemeNames(), ", "))
 }
 
 // MergePalette applies palette overrides on top of a built-in base theme
@@ -478,6 +482,24 @@ func resolveThemePalette(name string, visiting map[string]bool) (Palette, string
 		return PaletteFromOpts(tf.ToQuickStyleOpts(base.ToQuickStyleOpts(rootOpts))), root, nil
 	}
 
+	// A bundled theme resolves like a user file: its base supplies the
+	// colors it leaves out, and its own fields override them.
+	if tf := bundledTheme(key); tf != nil {
+		baseName := tf.Base
+		if baseName == "" {
+			baseName = DefaultThemeName
+		}
+		base, root, err := resolveThemePalette(baseName, visiting)
+		if err != nil {
+			return Palette{}, "", err
+		}
+		rootOpts, err := builtinThemeOpts(root)
+		if err != nil {
+			return Palette{}, "", err
+		}
+		return PaletteFromOpts(tf.ToQuickStyleOpts(base.ToQuickStyleOpts(rootOpts))), root, nil
+	}
+
 	optsFn, ok := builtinThemes[key]
 	if !ok {
 		return Palette{}, "", fmt.Errorf("unknown theme %q; available themes: %s", name, strings.Join(BuiltinThemeNames(), ", "))
@@ -497,11 +519,18 @@ func builtinThemeOpts(name string) (quickStyleOpts, error) {
 	return optsFn(), nil
 }
 
-// LoadPaletteTheme builds Styles by applying palette overrides on top of
-// a built-in base theme. Empty baseName uses the default Charmtone theme.
 // LoadPaletteTheme builds Styles by applying palette overrides on top of a
 // built-in or user theme. Empty baseName uses the default Charmtone theme.
 func LoadPaletteTheme(baseName string, palette Palette) (Styles, error) {
+	return LoadThemeSpec(baseName, palette, nil)
+}
+
+// LoadThemeSpec builds Styles from a palette and an optional syntax map on
+// top of a built-in or user theme. syntax maps code-highlighting tokens (see
+// [SyntaxFields]) to foreground colors and is applied last, so it overrides
+// both the base's highlighting and any palette-derived chroma colors. A nil
+// or empty syntax map leaves highlighting to the base.
+func LoadThemeSpec(baseName string, palette Palette, syntax map[string]string) (Styles, error) {
 	base, root, err := resolveThemePalette(baseName, map[string]bool{})
 	if err != nil {
 		return Styles{}, err
@@ -515,17 +544,45 @@ func LoadPaletteTheme(baseName string, palette Palette) (Styles, error) {
 	}
 	opts := palette.ToQuickStyleOpts(base.ToQuickStyleOpts(rootOpts))
 	s := quickStyle(opts)
-	// Root theme overrides hardcode built-in colors (e.g. the Charmtone
-	// syntax palette) that only make sense for the untouched built-in.
-	// Only apply them when the theme is unmodified, so user themes (e.g.
-	// light themes) get fully token-driven styles.
+	// Structure (heading prefixes, separators, gutters) is color-independent,
+	// so always apply it: without it a user palette would fall back to raw
+	// "##" marks and a single flat heading color.
+	if structure, ok := builtinThemeStructure[root]; ok {
+		s = structure(s, opts)
+	}
+	// Color overrides, by contrast, hardcode built-in colors (e.g. the
+	// Charmtone syntax palette) that only make sense for the untouched
+	// built-in. Apply them only when the theme is unmodified, so user themes
+	// (e.g. light themes) get fully token-driven colors.
 	pure := palette.IsEmpty() && base == PaletteFromOpts(rootOpts)
 	if !pure {
 		s = legibleBadges(s, opts)
 	} else if override, ok := builtinThemeOverrides[root]; ok {
 		s = override(s)
 	}
+	if len(syntax) > 0 {
+		applySyntax(s, syntax)
+	}
 	return s, nil
+}
+
+// applySyntax paints the given chroma tokens on s. Unknown keys and invalid
+// colors are ignored so a theme written for a newer build still loads.
+func applySyntax(s Styles, syntax map[string]string) {
+	if s.Markdown.CodeBlock.Chroma == nil {
+		return
+	}
+	fields := make(map[string]SyntaxField, len(SyntaxFields()))
+	for _, f := range SyntaxFields() {
+		fields[f.Name] = f
+	}
+	for k, v := range syntax {
+		f, ok := fields[k]
+		if !ok || v == "" || !IsValidColor(v) {
+			continue
+		}
+		f.Style(s.Markdown.CodeBlock.Chroma).Color = hex(lipgloss.Color(ColorString(v)))
+	}
 }
 
 // colorToHex returns a canonical display string for a color. If the color

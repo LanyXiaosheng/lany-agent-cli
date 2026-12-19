@@ -212,6 +212,23 @@ func TestOption_UIImages(t *testing.T) {
 	require.Equal(t, false, ui["images"])
 }
 
+func TestOption_UIFollowTerminalTheme(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "crushrc")
+	jsonBytes, err := LoadShellConfig(t.Context(), path, []byte(`option ui follow-terminal-theme true`))
+	require.NoError(t, err)
+
+	var result map[string]any
+	require.NoError(t, json.Unmarshal(jsonBytes, &result))
+
+	ui := result["options"].(map[string]any)["tui"].(map[string]any)
+	require.Equal(t, true, ui["follow_terminal_theme"])
+
+	_, err = LoadShellConfig(t.Context(), path, []byte(`option ui follow-terminal-theme auto`))
+	require.Error(t, err)
+}
+
 func TestOption_UIKeyGlyphs(t *testing.T) {
 	t.Parallel()
 

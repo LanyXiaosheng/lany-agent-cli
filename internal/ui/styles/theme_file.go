@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/crush/internal/config"
@@ -15,10 +16,13 @@ import (
 
 // ThemeFile represents a standalone theme definition stored as JSON.
 // It wraps a Palette with an optional base theme reference. Missing
-// palette fields inherit from the base.
+// palette fields inherit from the base. Syntax maps code-highlighting
+// tokens (see [SyntaxFields]) to foreground colors; missing tokens keep
+// the base's highlighting.
 type ThemeFile struct {
 	Base string `json:"base,omitempty"`
 	Palette
+	Syntax map[string]string `json:"syntax,omitempty"`
 }
 
 // knownThemeFields is the set of valid JSON field names in a theme file.
@@ -27,11 +31,75 @@ type ThemeFile struct {
 var knownThemeFields map[string]bool
 
 func init() {
-	knownThemeFields = make(map[string]bool, len(PaletteFields())+1)
+	knownThemeFields = make(map[string]bool, len(PaletteFields())+3)
 	knownThemeFields["base"] = true
+	knownThemeFields["syntax"] = true
+	// description is a free-form note shown nowhere; it is accepted so a
+	// theme author can document the file without tripping the unknown-field
+	// warning.
+	knownThemeFields["description"] = true
 	for _, f := range PaletteFields() {
 		knownThemeFields[f.Name] = true
 	}
+}
+
+// Validate checks the palette colors and the syntax map. Syntax keys must be
+// known tokens and their colors valid; empty values are treated as unset.
+func (tf *ThemeFile) Validate() error {
+	if err := tf.Palette.Validate(); err != nil {
+		return err
+	}
+	if len(tf.Syntax) == 0 {
+		return nil
+	}
+	var errs []string
+	known := make(map[string]bool, len(SyntaxFields()))
+	for _, f := range SyntaxFields() {
+		known[f.Name] = true
+	}
+	for k, v := range tf.Syntax {
+		if k == "" && v == "" {
+			continue
+		}
+		if !known[k] {
+			errs = append(errs, fmt.Sprintf("syntax.%s: unknown token", k))
+			continue
+		}
+		if v != "" && !IsValidColor(v) {
+			errs = append(errs, fmt.Sprintf("syntax.%s: invalid color %q", k, v))
+		}
+	}
+	if len(errs) > 0 {
+		sort.Strings(errs)
+		return fmt.Errorf("invalid syntax colors: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// syntaxColors returns the theme's syntax map as chroma fields, skipping
+// unknown keys and empty values.
+func (tf *ThemeFile) syntaxColors() []hostSyntaxColor {
+	if len(tf.Syntax) == 0 {
+		return nil
+	}
+	fields := make(map[string]SyntaxField, len(SyntaxFields()))
+	for _, f := range SyntaxFields() {
+		fields[f.Name] = f
+	}
+	keys := make([]string, 0, len(tf.Syntax))
+	for k := range tf.Syntax {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []hostSyntaxColor
+	for _, k := range keys {
+		f, ok := fields[k]
+		if !ok || tf.Syntax[k] == "" {
+			continue
+		}
+		out = append(out, hostSyntaxColor{field: f, color: tf.Syntax[k]})
+	}
+	return out
 }
 
 // LoadThemeFile reads and validates a theme file from disk. Unknown
@@ -87,6 +155,15 @@ func SaveThemeFile(path string, tf *ThemeFile) error {
 
 // themeDirsOverride allows tests to replace the default theme directories.
 var themeDirsOverride []string
+
+// SetThemeDirsForTest replaces the theme directories and returns a restore
+// function. It exists for tests in other packages (notably the theme
+// watcher) that need to point the resolver at a temporary directory.
+func SetThemeDirsForTest(dirs []string) (restore func()) {
+	prev := themeDirsOverride
+	themeDirsOverride = dirs
+	return func() { themeDirsOverride = prev }
+}
 
 // ThemeDirs returns the user theme directory. Theme files are global so
 // launching Crush from different working directories always resolves the same

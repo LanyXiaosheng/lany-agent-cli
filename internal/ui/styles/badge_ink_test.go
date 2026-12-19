@@ -88,9 +88,16 @@ var badgeInkExceptions = map[string]map[string]string{
 // TestBadgeInk_BuiltinsKeepTheirInk pins the built-in themes' look: each
 // keeps the background role it always wrote on its badges, except where
 // [badgeInk] swaps it per [badgeInkExceptions].
+//
+// lany-ansi is skipped: its palette is raw ANSI indices, so the ink a badge
+// ends up with depends on the terminal's own 16 colors, not on the fixed
+// values this test compares against.
 func TestBadgeInk_BuiltinsKeepTheirInk(t *testing.T) {
 	setTestThemeDirs(t, []string{t.TempDir()})
 	for name, opts := range builtinThemes {
+		if name == "lany-ansi" {
+			continue
+		}
 		o := opts()
 		s, err := LoadTheme(name)
 		require.NoError(t, err)

@@ -179,6 +179,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option ui nerd-fonts`               | `options.tui.nerd_fonts`                    |
 | `option ui key-glyphs`               | `options.tui.key_glyphs`                    |
 | `option ui images`                   | `options.tui.images`                        |
+| `option ui follow-terminal-theme`    | `options.tui.follow_terminal_theme`         |
 | `option ui scrollbar`                | `options.tui.scrollbar`                     |
 | `option ui exit-banner`              | `options.tui.exit_banner`                   |
 | `option ui timestamps`               | `options.tui.timestamps`                    |

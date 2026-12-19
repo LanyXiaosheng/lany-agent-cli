@@ -627,6 +627,13 @@ func (c *Commands) defaultCommands() []*CommandItem {
 
 	commands = append(commands, NewCommandItem(c.com.Styles, "switch_theme", "切换主题配色", "", ActionOpenDialog{ThemeID}).WithAliases("theme", "themes"))
 
+	// Auto theme toggle. The label follows the config value the toggle flips.
+	followLabel := "开启主题跟随终端明暗"
+	if cfg != nil && cfg.Options != nil && cfg.Options.TUI.FollowsTerminalTheme() {
+		followLabel = "关闭主题跟随终端明暗"
+	}
+	commands = append(commands, NewCommandItem(c.com.Styles, "toggle_follow_terminal_theme", followLabel, "", ActionToggleFollowTerminalTheme{}).WithAliases("auto-theme", "follow-theme"))
+
 	// Add mouse support toggle.
 	mouseLabel := "关闭鼠标交互"
 	if cfg != nil && cfg.Options != nil && cfg.Options.TUI.Mouse != nil && !*cfg.Options.TUI.Mouse {

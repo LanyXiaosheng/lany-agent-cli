@@ -20,6 +20,10 @@ const (
 
 	// newThemeItemName is the sentinel name for the "New Theme…" entry.
 	newThemeItemName = "__new_theme__"
+	// autoThemeItemName is the sentinel name for the "Follow terminal"
+	// entry. Selecting it enables auto switching instead of picking a
+	// fixed theme.
+	autoThemeItemName = "__auto_theme__"
 )
 
 type themesMode uint8
@@ -56,6 +60,13 @@ type Theme struct {
 		CancelDelete  key.Binding
 		Close         key.Binding
 	}
+}
+
+// isSentinelTheme reports whether a ThemeItem name is one of the synthetic
+// entries (auto-follow or new-theme) rather than a real theme, so the
+// actions that only apply to real themes can skip it.
+func isSentinelTheme(name string) bool {
+	return name == newThemeItemName || name == autoThemeItemName
 }
 
 // ThemeSectionHeader is a non-selectable section divider in the theme
@@ -303,7 +314,7 @@ func (th *Theme) HandleMsg(msg tea.Msg) Action {
 					break
 				}
 				themeItem, ok := selectedItem.(*ThemeItem)
-				if !ok || themeItem.name == newThemeItemName {
+				if !ok || isSentinelTheme(themeItem.name) {
 					break
 				}
 				return ActionEditTheme{Name: themeItem.name}
@@ -313,7 +324,7 @@ func (th *Theme) HandleMsg(msg tea.Msg) Action {
 					break
 				}
 				themeItem, ok := selectedItem.(*ThemeItem)
-				if !ok || themeItem.name == newThemeItemName {
+				if !ok || isSentinelTheme(themeItem.name) {
 					break
 				}
 				if styles.IsBuiltinTheme(themeItem.name) {
@@ -335,7 +346,7 @@ func (th *Theme) HandleMsg(msg tea.Msg) Action {
 					break
 				}
 				themeItem, ok := selectedItem.(*ThemeItem)
-				if !ok || themeItem.name == newThemeItemName || !themeItem.overridden {
+				if !ok || isSentinelTheme(themeItem.name) || !themeItem.overridden {
 					break
 				}
 				return ActionRevertOverriddenTheme{Name: themeItem.name}
@@ -358,7 +369,10 @@ func (th *Theme) HandleMsg(msg tea.Msg) Action {
 				if !ok {
 					break
 				}
-				if themeItem.name == newThemeItemName {
+				switch themeItem.name {
+				case autoThemeItemName:
+					return ActionSetFollowTerminalTheme{Enabled: true}
+				case newThemeItemName:
 					return ActionOpenDialog{ThemeNewID}
 				}
 				return ActionSwitchTheme{Theme: themeItem.name}
@@ -382,7 +396,7 @@ func (th *Theme) HandleMsg(msg tea.Msg) Action {
 
 func (th *Theme) confirmDelete() Action {
 	item := th.selectedThemeItem()
-	if item == nil || item.name == newThemeItemName {
+	if item == nil || isSentinelTheme(item.name) {
 		return nil
 	}
 	return ActionDeleteTheme{Name: item.name}
@@ -393,7 +407,7 @@ func (th *Theme) confirmDelete() Action {
 // and overrides use revert instead.
 func (th *Theme) canDeleteSelected() bool {
 	item := th.selectedThemeItem()
-	if item == nil || item.name == newThemeItemName {
+	if item == nil || isSentinelTheme(item.name) {
 		return false
 	}
 	return !styles.IsBuiltinTheme(item.name)
@@ -431,7 +445,7 @@ func (th *Theme) previewAction() Action {
 		return nil
 	}
 	themeItem, ok := selectedItem.(*ThemeItem)
-	if !ok || themeItem.name == newThemeItemName {
+	if !ok || isSentinelTheme(themeItem.name) {
 		return nil
 	}
 	return ActionPreviewTheme{Theme: themeItem.name}
@@ -445,6 +459,12 @@ func (th *Theme) currentThemeName() string {
 		return styles.DefaultThemeName
 	}
 	return cfg.Options.TUI.ActiveTheme
+}
+
+// followsTerminal reports whether auto switching is on in the config.
+func (th *Theme) followsTerminal() bool {
+	cfg := th.com.Config()
+	return cfg != nil && cfg.Options != nil && cfg.Options.TUI.FollowsTerminalTheme()
 }
 
 func (th *Theme) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
@@ -501,7 +521,7 @@ func (th *Theme) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 // supports renaming (user-defined, not the sentinel).
 func (th *Theme) canRenameSelected() bool {
 	item := th.selectedThemeItem()
-	if item == nil || item.name == newThemeItemName {
+	if item == nil || isSentinelTheme(item.name) {
 		return false
 	}
 	return !styles.IsBuiltinTheme(item.name)
@@ -511,7 +531,7 @@ func (th *Theme) canRenameSelected() bool {
 // supports editing (not the sentinel).
 func (th *Theme) canEditSelected() bool {
 	item := th.selectedThemeItem()
-	return item != nil && item.name != newThemeItemName
+	return item != nil && !isSentinelTheme(item.name)
 }
 
 // canRevertSelected reports whether the currently selected theme item is a
@@ -519,7 +539,7 @@ func (th *Theme) canEditSelected() bool {
 // original built-in palette.
 func (th *Theme) canRevertSelected() bool {
 	item := th.selectedThemeItem()
-	return item != nil && item.name != newThemeItemName && item.overridden
+	return item != nil && !isSentinelTheme(item.name) && item.overridden
 }
 
 func (th *Theme) ShortHelp() []key.Binding {
@@ -595,6 +615,19 @@ func (th *Theme) setThemeItems() {
 
 	items := make([]list.FilterableItem, 0, len(allThemes)+5)
 
+	// "Follow terminal" entry first: it is the mode most users want when
+	// their terminal already switches appearance, and it sits above the
+	// fixed themes so it is reachable without scrolling.
+	follow := th.followsTerminal()
+	items = append(items, &ThemeItem{
+		pickerRow: newPickerRow(),
+		name:      autoThemeItemName,
+		label:     "跟随终端明暗（自动）",
+		isCurrent: follow,
+		t:         th.com.Styles,
+		mode:      th.mode,
+	})
+
 	// "New Theme…" sentinel — no divider above it.
 	items = append(items, &ThemeItem{
 		pickerRow: newPickerRow(),
@@ -639,9 +672,14 @@ func (th *Theme) setThemeItems() {
 		th.selectedIndex >= 0 && th.selectedIndex < len(items):
 		th.list.SetSelected(th.selectedIndex)
 	default:
+		// With auto switching on, the "Follow terminal" row is the current
+		// choice, so select it rather than the underlying fixed theme.
 		selected := 0
+		if follow {
+			break
+		}
 		for i, it := range items {
-			if ti, ok := it.(*ThemeItem); ok && strings.EqualFold(ti.name, currentTheme) && ti.name != newThemeItemName {
+			if ti, ok := it.(*ThemeItem); ok && strings.EqualFold(ti.name, currentTheme) && !isSentinelTheme(ti.name) {
 				selected = i
 				break
 			}
@@ -656,11 +694,20 @@ func (th *Theme) newThemeItem(info styles.ThemeInfo, currentTheme string) *Theme
 	if info.Overridden {
 		label += " (已自定义)"
 	}
+	// A theme with a light/dark counterpart shows it, so the user can see
+	// what auto switching would pick without opening the file.
+	if paired, ok := styles.DarkLightPairs[strings.ToLower(info.Name)]; ok &&
+		!strings.EqualFold(paired, info.Name) {
+		label += " ⇄ " + paired
+	}
 	item := &ThemeItem{
-		pickerRow:  newPickerRow(),
-		name:       info.Name,
-		label:      label,
-		isCurrent:  strings.EqualFold(info.Name, currentTheme),
+		pickerRow: newPickerRow(),
+		name:      info.Name,
+		label:     label,
+		// While auto switching is on, the "Follow terminal" row is the active
+		// choice, so no fixed theme is marked current. Two "当前" markers
+		// would make the list contradict itself.
+		isCurrent:  !th.followsTerminal() && strings.EqualFold(info.Name, currentTheme),
 		overridden: info.Overridden,
 		t:          th.com.Styles,
 		mode:       th.mode,

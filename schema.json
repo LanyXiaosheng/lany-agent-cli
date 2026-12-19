@@ -1448,7 +1448,11 @@
             "lany-aurora",
             "lany-ink",
             "lany-daylight",
-            "charmtone-panther",
+            "lany-daltonized",
+            "lany-ansi",
+            "catppuccin-mocha",
+            "tokyo-night",
+            "dracula",
             "gruvbox-dark",
             "rose-pine"
           ]
@@ -1518,6 +1522,11 @@
           "type": "boolean",
           "description": "Show pictures the agent views in the TUI. Terminals without graphics support get colored half blocks",
           "default": true
+        },
+        "follow_terminal_theme": {
+          "type": "boolean",
+          "description": "Switch between a theme and its light or dark counterpart when the terminal appearance changes",
+          "default": false
         }
       },
       "additionalProperties": false,

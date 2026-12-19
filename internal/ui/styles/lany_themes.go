@@ -1,6 +1,11 @@
 package styles
 
-import "charm.land/lipgloss/v2"
+import (
+	"image/color"
+	"strconv"
+
+	"charm.land/lipgloss/v2"
+)
 
 // DefaultThemeName is the built-in default theme for Lany.
 const DefaultThemeName = "lany-aurora"
@@ -77,8 +82,88 @@ func lanyAuroraOpts() quickStyleOpts {
 	}
 }
 
+// lanyHeadingStructure applies the heading hierarchy shared by the Lany
+// themes: symbol prefixes instead of raw "##" marks, and one palette token
+// per level so the levels stay distinguishable under a user palette.
+// Colors come from the palette, so a user theme keeps the hierarchy.
+func lanyHeadingStructure(s Styles, o quickStyleOpts) Styles {
+	s.Markdown.H1.Prefix = "▎ "
+	s.Markdown.H1.Suffix = " "
+	s.Markdown.H1.Bold = new(true)
+	s.Markdown.H2.Prefix = "▸ "
+	s.Markdown.H2.Color = hex(o.primary)
+	s.Markdown.H2.Bold = new(true)
+	s.Markdown.H3.Prefix = "› "
+	s.Markdown.H3.Color = hex(o.secondary)
+	s.Markdown.H3.Bold = new(true)
+	s.Markdown.H4.Prefix = "· "
+	s.Markdown.H4.Color = hex(o.accent)
+	s.Markdown.H4.Bold = new(true)
+	s.Markdown.H5.Prefix = "  "
+	s.Markdown.H5.Color = hex(o.infoMoreSubtle)
+	s.Markdown.H5.Bold = new(true)
+	s.Markdown.H6.Prefix = "  "
+	s.Markdown.H6.Color = hex(o.fgMoreSubtle)
+	s.Markdown.H6.Bold = new(false)
+	s.Markdown.BlockQuote.IndentToken = new("▎ ")
+	s.Markdown.Table.CenterSeparator = new("┼")
+	s.Markdown.Table.ColumnSeparator = new("│")
+	s.Markdown.Table.RowSeparator = new("─")
+
+	// Mirror the prefixes into the quiet (thinking) and plan renderers.
+	s.QuietMarkdown.H1.Prefix = "▎ "
+	s.QuietMarkdown.H2.Prefix = "▸ "
+	s.QuietMarkdown.H3.Prefix = "› "
+	s.QuietMarkdown.H4.Prefix = "· "
+	s.QuietMarkdown.H5.Prefix = "  "
+	s.QuietMarkdown.H6.Prefix = "  "
+	s.QuietMarkdown.BlockQuote.IndentToken = new("▎ ")
+	s.PlanMarkdown.H1.Prefix = "▎ "
+	s.PlanMarkdown.H2.Prefix = "▸ "
+	s.PlanMarkdown.H2.Color = hex(o.primary)
+	s.PlanMarkdown.H3.Prefix = "› "
+	s.PlanMarkdown.H3.Color = hex(o.secondary)
+	s.PlanMarkdown.H4.Prefix = "· "
+	s.PlanMarkdown.H4.Color = hex(o.accent)
+
+	return s
+}
+
+// lanyAuroraStructure applies the layout-only parts of the Aurora look:
+// heading hierarchy, separators, and message gutters. These are independent
+// of the exact color values, so they must survive a user palette override;
+// the colors below belong to [lanyAuroraOverrides].
+func lanyAuroraStructure(s Styles, o quickStyleOpts) Styles {
+	s = lanyHeadingStructure(s, o)
+
+	// Editorial separators sized for the content area.
+	s.Markdown.HorizontalRule.Format = "\n────────────────────────────\n"
+
+	// Because user messages render inside their own rounded aurora card, use
+	// a clean 2-cell left gutter when blurred so every card aligns on one
+	// left grid. Use a refined thin focus accent ("▎") instead of a loud
+	// neon green border.
+	thinFocusBorder := lipgloss.Border{Left: "▎"}
+	s.Messages.UserBlurred = s.Messages.NoContent.PaddingLeft(2)
+	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(o.primary)
+	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(o.infoMostSubtle)
+	s.Messages.ToolCallFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderStyle(thinFocusBorder).BorderForeground(o.infoMostSubtle)
+
+	return s
+}
+
+// lanyAuroraOverrides composes the full Aurora look for the built-in theme:
+// structure driven by the built-in palette, then the hand-tuned colors.
 func lanyAuroraOverrides(s Styles) Styles {
-	// Soften diagonal blueprint lines so the violet->cyan LANY wordmark pops.
+	return lanyAuroraColors(lanyAuroraStructure(s, lanyAuroraOpts()))
+}
+
+// lanyAuroraColors applies only the hand-tuned Aurora colors. It runs after
+// the structure so it can paint over the palette-derived heading colors.
+func lanyAuroraColors(s Styles) Styles {
 	s.Logo.FieldColor = lipgloss.Color("#3B5278")
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#3B5278"))
 	s.Logo.VersionColor = lipgloss.Color("#7DD3FC")
@@ -116,17 +201,10 @@ func lanyAuroraOverrides(s Styles) Styles {
 	s.Tool.Description = s.Tool.Description.Foreground(lipgloss.Color("#E6EDF3"))
 	s.Tool.Body = s.Tool.Body.BorderForeground(lipgloss.Color("#334459"))
 
-	// Because user messages render inside their own rounded aurora card, use a
-	// clean 2-cell left gutter when blurred so every card aligns on one left grid.
-	// Use a refined thin indigo-blue focus accent ("▎") instead of loud neon green.
-	thinFocusBorder := lipgloss.Border{Left: "▎"}
-	s.Messages.UserBlurred = s.Messages.NoContent.PaddingLeft(2)
-	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
-		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#38BDF8"))
-	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
-		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#818CF8"))
-	s.Messages.ToolCallFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
-		BorderStyle(thinFocusBorder).BorderForeground(lipgloss.Color("#818CF8"))
+	// Focus accents on the message gutters laid out in lanyAuroraStructure.
+	s.Messages.UserFocused = s.Messages.UserFocused.BorderForeground(lipgloss.Color("#38BDF8"))
+	s.Messages.AssistantFocused = s.Messages.AssistantFocused.BorderForeground(lipgloss.Color("#818CF8"))
+	s.Messages.ToolCallFocused = s.Messages.ToolCallFocused.BorderForeground(lipgloss.Color("#818CF8"))
 
 	// Legible thinking strip & assistant completion footer (distinctly secondary, never invisible).
 	s.Messages.ThinkingFooterTitle = lipgloss.NewStyle().Foreground(lipgloss.Color("#94A3B8"))
@@ -139,62 +217,33 @@ func lanyAuroraOverrides(s Styles) Styles {
 
 	// Harmonious editorial Markdown typography for the main content area:
 	// crisp soft-snow body prose, bright white bold emphasis, structured H1–H6
-	// hierarchy with zero raw "## / ###" hash marks, aurora sky-cyan inline
-	// code pills, clean tables, and distinct blockquote accent bars.
+	// colors, aurora sky-cyan inline code pills, clean tables, and distinct
+	// blockquote accent bars.
 	s.Markdown.Document.Color = hex(lipgloss.Color("#DCE6F2"))
 	s.Markdown.Strong.Color = hex(lipgloss.Color("#F8FAFC"))
 	s.Markdown.Emph.Color = hex(lipgloss.Color("#CBD5E1"))
 	s.Markdown.Heading.Color = hex(lipgloss.Color("#7DD3FC"))
-	s.Markdown.H1.Prefix = "▎ "
-	s.Markdown.H1.Suffix = " "
 	s.Markdown.H1.Color = hex(lipgloss.Color("#F8FAFC"))
 	s.Markdown.H1.BackgroundColor = hex(lipgloss.Color("#1E2C42"))
-	s.Markdown.H1.Bold = new(true)
-	s.Markdown.H2.Prefix = "▸ "
 	s.Markdown.H2.Color = hex(lipgloss.Color("#38BDF8"))
-	s.Markdown.H2.Bold = new(true)
-	s.Markdown.H3.Prefix = "› "
 	s.Markdown.H3.Color = hex(lipgloss.Color("#C084FC"))
-	s.Markdown.H3.Bold = new(true)
-	s.Markdown.H4.Prefix = "· "
 	s.Markdown.H4.Color = hex(lipgloss.Color("#34D399"))
-	s.Markdown.H4.Bold = new(true)
-	s.Markdown.H5.Prefix = "  "
 	s.Markdown.H5.Color = hex(lipgloss.Color("#93C5FD"))
-	s.Markdown.H5.Bold = new(true)
-	s.Markdown.H6.Prefix = "  "
 	s.Markdown.H6.Color = hex(lipgloss.Color("#94A3B8"))
-	s.Markdown.H6.Bold = new(false)
 	s.Markdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
 	s.Markdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
 	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#DCE6F2"))
 	s.Markdown.BlockQuote.Color = hex(lipgloss.Color("#94A3B8"))
-	s.Markdown.BlockQuote.IndentToken = new("▎ ")
 	s.Markdown.HorizontalRule.Color = hex(lipgloss.Color("#35455C"))
-	s.Markdown.HorizontalRule.Format = "\n────────────────────────────\n"
 	s.Markdown.Link.Color = hex(lipgloss.Color("#38BDF8"))
 	s.Markdown.LinkText.Color = hex(lipgloss.Color("#7DD3FC"))
 	s.Markdown.Table.Color = hex(lipgloss.Color("#CBD5E1"))
-	s.Markdown.Table.CenterSeparator = new("┼")
-	s.Markdown.Table.ColumnSeparator = new("│")
-	s.Markdown.Table.RowSeparator = new("─")
 
-	// Strip raw markdown hash marks in QuietMarkdown (thinking) and PlanMarkdown too.
-	s.QuietMarkdown.H1.Prefix = "▎ "
-	s.QuietMarkdown.H2.Prefix = "▸ "
-	s.QuietMarkdown.H3.Prefix = "› "
-	s.QuietMarkdown.H4.Prefix = "· "
-	s.QuietMarkdown.H5.Prefix = "  "
-	s.QuietMarkdown.H6.Prefix = "  "
-	s.QuietMarkdown.BlockQuote.IndentToken = new("▎ ")
-	s.PlanMarkdown.H1.Prefix = "▎ "
+	// PlanMarkdown colors; the prefixes live in lanyAuroraStructure.
 	s.PlanMarkdown.H1.Color = hex(lipgloss.Color("#F8FAFC"))
 	s.PlanMarkdown.H1.BackgroundColor = hex(lipgloss.Color("#1E2C42"))
-	s.PlanMarkdown.H2.Prefix = "▸ "
 	s.PlanMarkdown.H2.Color = hex(lipgloss.Color("#38BDF8"))
-	s.PlanMarkdown.H3.Prefix = "› "
 	s.PlanMarkdown.H3.Color = hex(lipgloss.Color("#C084FC"))
-	s.PlanMarkdown.H4.Prefix = "· "
 	s.PlanMarkdown.H4.Color = hex(lipgloss.Color("#34D399"))
 	s.PlanMarkdown.Code.Color = hex(lipgloss.Color("#7DD3FC"))
 	s.PlanMarkdown.Code.BackgroundColor = hex(lipgloss.Color("#1D283A"))
@@ -293,29 +342,25 @@ func lanyInkOpts() quickStyleOpts {
 	}
 }
 
+// lanyInkStructure applies the layout-only parts of the Ink look. See
+// [lanyHeadingStructure] for why structure is split from color.
+func lanyInkStructure(s Styles, o quickStyleOpts) Styles {
+	return lanyHeadingStructure(s, o)
+}
+
+// lanyInkOverrides composes the full Ink look for the built-in theme.
 func lanyInkOverrides(s Styles) Styles {
+	return lanyInkColors(lanyInkStructure(s, lanyInkOpts()))
+}
+
+// lanyInkColors applies only the hand-tuned Ink colors.
+func lanyInkColors(s Styles) Styles {
 	s.Logo.FieldColor = lipgloss.Color("#355C5E")
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#355C5E"))
-	s.Markdown.H1.Prefix = "▎ "
-	s.Markdown.H2.Prefix = "▸ "
 	s.Markdown.H2.Color = hex(lipgloss.Color("#5EEAD4"))
-	s.Markdown.H2.Bold = new(true)
-	s.Markdown.H3.Prefix = "› "
 	s.Markdown.H3.Color = hex(lipgloss.Color("#F5B971"))
-	s.Markdown.H3.Bold = new(true)
-	s.Markdown.H4.Prefix = "· "
 	s.Markdown.H4.Color = hex(lipgloss.Color("#6EE7B7"))
-	s.Markdown.H4.Bold = new(true)
-	s.Markdown.H5.Prefix = "  "
-	s.Markdown.H6.Prefix = "  "
 	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#ECEFF1"))
-	s.Markdown.BlockQuote.IndentToken = new("▎ ")
-	s.Markdown.Table.CenterSeparator = new("┼")
-	s.Markdown.Table.ColumnSeparator = new("│")
-	s.Markdown.Table.RowSeparator = new("─")
-	s.QuietMarkdown.H2.Prefix = "▸ "
-	s.QuietMarkdown.H3.Prefix = "› "
-	s.QuietMarkdown.H4.Prefix = "· "
 	return s
 }
 
@@ -387,28 +432,154 @@ func lanyDaylightOpts() quickStyleOpts {
 	}
 }
 
+// lanyDaylightStructure applies the layout-only parts of the Daylight look.
+// See [lanyHeadingStructure] for why structure is split from color.
+func lanyDaylightStructure(s Styles, o quickStyleOpts) Styles {
+	return lanyHeadingStructure(s, o)
+}
+
+// lanyDaylightOverrides composes the full Daylight look for the built-in theme.
 func lanyDaylightOverrides(s Styles) Styles {
+	return lanyDaylightColors(lanyDaylightStructure(s, lanyDaylightOpts()))
+}
+
+// lanyDaylightColors applies only the hand-tuned Daylight colors.
+func lanyDaylightColors(s Styles) Styles {
 	s.Logo.FieldColor = lipgloss.Color("#94A3B8")
 	s.Logo.SmallDiagonals = s.Logo.SmallDiagonals.Foreground(lipgloss.Color("#94A3B8"))
-	s.Markdown.H1.Prefix = "▎ "
-	s.Markdown.H2.Prefix = "▸ "
 	s.Markdown.H2.Color = hex(lipgloss.Color("#4F46E5"))
-	s.Markdown.H2.Bold = new(true)
-	s.Markdown.H3.Prefix = "› "
 	s.Markdown.H3.Color = hex(lipgloss.Color("#0284C7"))
-	s.Markdown.H3.Bold = new(true)
-	s.Markdown.H4.Prefix = "· "
 	s.Markdown.H4.Color = hex(lipgloss.Color("#059669"))
-	s.Markdown.H4.Bold = new(true)
-	s.Markdown.H5.Prefix = "  "
-	s.Markdown.H6.Prefix = "  "
 	s.Markdown.CodeBlock.Color = hex(lipgloss.Color("#0F172A"))
-	s.Markdown.BlockQuote.IndentToken = new("▎ ")
-	s.Markdown.Table.CenterSeparator = new("┼")
-	s.Markdown.Table.ColumnSeparator = new("│")
-	s.Markdown.Table.RowSeparator = new("─")
-	s.QuietMarkdown.H2.Prefix = "▸ "
-	s.QuietMarkdown.H3.Prefix = "› "
-	s.QuietMarkdown.H4.Prefix = "· "
+	return s
+}
+
+// lanyDaltonizedOpts returns the Aurora palette retuned for red-green color
+// vision deficiency. Red and green are the pair those users cannot separate,
+// so every success/error pairing moves to the blue/orange axis, which stays
+// distinguishable. Everything else is the Aurora palette unchanged.
+func lanyDaltonizedOpts() quickStyleOpts {
+	o := lanyAuroraOpts()
+
+	// Success (was emerald) becomes a blue family.
+	o.success = lipgloss.Color("#38BDF8")           // sky blue
+	o.successMoreSubtle = lipgloss.Color("#60A5FA") // brighter blue
+	o.successMostSubtle = lipgloss.Color("#3B82F6") // deeper blue
+
+	// Error and destructive (were rose) become orange, not red.
+	o.error = lipgloss.Color("#F97316")             // orange
+	o.destructive = lipgloss.Color("#FB923C")       // lighter orange
+	o.destructiveSubtle = lipgloss.Color("#FDBA74") // pale orange
+
+	// Diff signs follow the same axis: inserts blue, deletes amber.
+	o.diffInsertFg = lipgloss.Color("#60A5FA")
+	o.diffDeleteFg = lipgloss.Color("#FBBF24")
+
+	// The ANSI remap used by shell output follows too.
+	o.ansiGreen = lipgloss.Color("#60A5FA")
+	o.ansiRed = lipgloss.Color("#FB923C")
+	o.ansiBrightGreen = lipgloss.Color("#93C5FD")
+	o.ansiBrightRed = lipgloss.Color("#FDBA74")
+
+	return o
+}
+
+// LanyDaltonized returns the colorblind-friendly variant of Lany Aurora.
+func LanyDaltonized() Styles {
+	return lanyDaltonizedColors(lanyAuroraStructure(quickStyle(lanyDaltonizedOpts()), lanyDaltonizedOpts()))
+}
+
+func lanyDaltonizedStructure(s Styles, o quickStyleOpts) Styles {
+	return lanyAuroraStructure(s, o)
+}
+
+func lanyDaltonizedColors(s Styles) Styles {
+	// Reuse Aurora's typography, then repaint the accents that differ.
+	s = lanyAuroraColors(s)
+	s.Markdown.H4.Color = hex(lipgloss.Color("#60A5FA"))
+	return s
+}
+
+// lanyANSIOpts returns a palette that defers every color to the terminal's
+// own 16-color scheme, so the CLI follows whatever theme the user set in
+// their terminal. Values are raw ANSI indices, which IsValidColor accepts.
+func lanyANSIOpts() quickStyleOpts {
+	ansi := func(n int) color.Color { return lipgloss.Color(strconv.Itoa(n)) }
+	return quickStyleOpts{
+		primary:   ansi(4),  // blue
+		secondary: ansi(5),  // magenta
+		accent:    ansi(2),  // green
+		keyword:   ansi(6),  // cyan
+		fgBase:    ansi(15), // bright white
+		bgBase:    ansi(0),  // black
+		separator: ansi(8),  // bright black
+
+		fgSubtle:     ansi(7), // white
+		fgMoreSubtle: ansi(8),
+		fgMostSubtle: ansi(8),
+
+		onPrimary: ansi(0),
+
+		bgMostVisible:  ansi(7),
+		bgLessVisible:  ansi(8),
+		bgLeastVisible: ansi(8),
+
+		destructive:       ansi(1),
+		destructiveSubtle: ansi(9),
+		error:             ansi(1),
+		warning:           ansi(3),
+		warningSubtle:     ansi(11),
+		attention:         ansi(3),
+		busy:              ansi(3),
+		info:              ansi(4),
+		infoMoreSubtle:    ansi(12),
+		infoMostSubtle:    ansi(12),
+		success:           ansi(2),
+		successMoreSubtle: ansi(10),
+		successMostSubtle: ansi(2),
+		yolo:              ansi(3),
+		plan:              ansi(5),
+		planMoreSubtle:    ansi(13),
+
+		diffInsertFg: ansi(2),
+		diffDeleteFg: ansi(1),
+
+		button:         ansi(4),
+		buttonSubtle:   ansi(8),
+		buttonInactive: ansi(8),
+		buttonHovered:  ansi(12),
+
+		ansiBlack:   ansi(0),
+		ansiRed:     ansi(1),
+		ansiGreen:   ansi(2),
+		ansiYellow:  ansi(3),
+		ansiBlue:    ansi(4),
+		ansiMagenta: ansi(5),
+		ansiCyan:    ansi(6),
+		ansiWhite:   ansi(7),
+
+		ansiBrightBlack:   ansi(8),
+		ansiBrightRed:     ansi(9),
+		ansiBrightGreen:   ansi(10),
+		ansiBrightYellow:  ansi(11),
+		ansiBrightBlue:    ansi(12),
+		ansiBrightMagenta: ansi(13),
+		ansiBrightCyan:    ansi(14),
+		ansiBrightWhite:   ansi(15),
+	}
+}
+
+// LanyANSI returns the terminal-native theme: it uses only the 16 ANSI
+// colors, so it tracks the user's terminal color scheme.
+func LanyANSI() Styles {
+	return lanyANSIStructure(quickStyle(lanyANSIOpts()), lanyANSIOpts())
+}
+
+// lanyANSIStructure applies the Lany heading hierarchy to the ANSI theme.
+// Its colors are the palette's ANSI indices, so the structure carries the
+// glyphs and the levels stay distinct in whatever the terminal draws.
+func lanyANSIStructure(s Styles, o quickStyleOpts) Styles {
+	s = lanyHeadingStructure(s, o)
+	s.Markdown.HorizontalRule.Format = "\n────────────────────────────\n"
 	return s
 }
