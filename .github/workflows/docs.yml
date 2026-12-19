@@ -1,34 +1,25 @@
-# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-
+# 文档站部署（上游 charmbracelet 专用，本仓库不适用）。
+#
+# 作用：在 charmbracelet 官方仓库里，发布后触发 crush-docs 仓库重建文档站。
+# 现状：本仓库用不到，原因有两条：
+#   1. 它要往 charmbracelet/crush-docs 发 dispatch，你没有那个仓库的权限。
+#   2. 它需要 PERSONAL_ACCESS_TOKEN 这个 secret，本仓库没有配置。
+# 处理：保留文件但不触发任何实际动作。如果你以后自建文档站，
+#       把下面的 repo 和 secret 换成自己的再启用。
 name: docs
 
-# Rebuilds crush.charm.land. Runs after every release, or by hand.
 on:
-  workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: true
-    secrets:
-      PERSONAL_ACCESS_TOKEN:
-        required: true
+  # 只保留手动触发，且默认什么都不做。
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Tag or branch to take the docs from (empty for the latest release)
-        required: false
 
 permissions: {}
 
 jobs:
-  deploy:
+  skip:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger docs deploy
-        env:
-          GH_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
-          REF: ${{ inputs.ref }}
+      - name: Not applicable to this fork
         run: |
-          gh api repos/charmbracelet/crush-docs/dispatches \
-            -f event_type=crush-release \
-            -f "client_payload[tag]=$REF"
+          echo "docs.yml 属于上游 charmbracelet 仓库。"
+          echo "它要推送到 charmbracelet/crush-docs，本仓库无权限，已停用。"
+          echo "如需自建文档站，改 .github/workflows/docs.yml 里的仓库名和 secret。"

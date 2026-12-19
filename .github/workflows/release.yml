@@ -1,5 +1,12 @@
-# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
-
+# 发布。
+#
+# 作用：推送 v*.*.* 形式的 tag 时，用 goreleaser 交叉编译 6 个平台
+#       （linux/darwin/windows × amd64/arm64），打包上传到 GitHub Release。
+# 触发：推送 tag，例如 git tag v1.0.7 && git push origin v1.0.7。
+# 配置：具体打包规则在同仓库根的 .goreleaser.yml。
+#
+# 注意：这里不跑测试也不跑 lint，只负责编译打包。所以能发版不等于
+# 测试通过——测试门禁在 build.yml，那个只在 PR 和 master 上跑。
 name: release
 
 on:
@@ -12,6 +19,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
+  # 发版不能中途取消，否则会留下半个 release。
   cancel-in-progress: false
 
 jobs:
@@ -22,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # goreleaser 要读完整 git 历史来生成 changelog。
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:

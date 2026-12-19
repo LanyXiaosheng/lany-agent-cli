@@ -1,7 +1,14 @@
+# 代码风格与静态检查。
+#
+# 作用：跑 golangci-lint，检查格式（gofumpt）、拼写（misspell）、
+#       静态分析（staticcheck）、context 使用（noctx）等。
+# 触发：推送到 master，或任何 PR。
+# 失败意味着：有 lint 问题。规则定义在仓库根的 .golangci.yml。
 name: lint
+
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 permissions:
@@ -16,8 +23,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # By default, the GitHub Action on Windows uses `core.autocrlf=true`.
-      # LF is converted to CRLF, this produces reports from formatters (gofmt/gofumpt/etc.).
+      # Windows 上 checkout 默认 core.autocrlf=true，会把 LF 转成 CRLF，
+      # 导致格式化工具报一堆假错。先关掉。
       - run: "git config --global core.autocrlf input"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -28,8 +35,6 @@ jobs:
         with:
           args: --config=.golangci.yml --timeout=10m ./...
           version: v2.15.0
-          # Build from source so the linter matches the Go version in go.mod.
-          # Prebuilt binaries made with an older toolchain refuse to lint a
-          # module that targets a newer Go. v2.14.0 or later is required to
-          # read the export data Go 1.27.3 writes.
+          # 从源码编译，让 linter 的 Go 版本和 go.mod 一致。
+          # 预编译的旧版二进制会拒绝检查目标 Go 版本更新的模块。
           install-mode: goinstall

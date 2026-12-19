@@ -1,13 +1,20 @@
+# 构建与测试。
+#
+# 作用：在三个操作系统上编译整个仓库并跑全部测试（带 -race 竞态检测）。
+# 触发：推送到 master，或任何 PR。
+# 失败意味着：代码编译不过，或测试挂了。这是最基础的一道门禁。
 name: build
+
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
+  # 同一个 PR 或分支重复推送时，取消上一次还在跑的，省额度。
   group: build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -15,6 +22,8 @@ jobs:
   build:
     strategy:
       matrix:
+        # 三个平台都要过。Windows 和 macOS 的失败往往和路径分隔符、
+        # 文件权限、换行符有关，只在 Linux 跑会漏掉。
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
@@ -24,9 +33,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # setup-go saves its cache only when go.sum changes, so most of
-          # crush was rebuilt every run. The cache below is saved after every
-          # push to main instead.
+          # setup-go 只在 go.sum 变化时才存缓存，导致每次几乎全量重编。
+          # 下面的 cache 步骤改为每次推送后都存。
           cache: false
       - id: go-env
         shell: bash
@@ -41,6 +49,7 @@ jobs:
           key: go-${{ runner.os }}-${{ github.sha }}
           restore-keys: go-${{ runner.os }}-
       - name: Check go.mod is tidy
+        # 只在 Linux 跑一次即可，确认依赖声明是干净的。
         if: runner.os == 'Linux'
         run: |
           go mod tidy
