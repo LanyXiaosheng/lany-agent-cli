@@ -30,7 +30,7 @@ const (
 	// footer, and bottom border, for 13 lines total. Extra matches stay in
 	// the list and are reached by scrolling.
 	maxSlashRows    = 10
-	slashCardWidth  = 68
+	slashCardWidth  = 84
 	slashCardChrome = 3
 
 	slashSectionCommands = "命令"
