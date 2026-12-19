@@ -32,7 +32,7 @@ func binaryName(goos string) string {
 }
 
 // AssetName returns the release archive file name for a version and
-// platform, matching goreleaser's archive name template.
+// platform, matching the release workflow's archive naming.
 func AssetName(version, goos, goarch string) (string, error) {
 	version = strings.TrimPrefix(version, "v")
 	if version == "" {
@@ -103,7 +103,7 @@ func Download(ctx context.Context, url string) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
-// ChecksumFor extracts the lowercase hex sha256 for name from a goreleaser
+// ChecksumFor extracts the lowercase hex sha256 for name from the release's
 // checksums.txt file.
 func ChecksumFor(checksums []byte, name string) (string, error) {
 	for _, line := range strings.Split(string(checksums), "\n") {

@@ -1,9 +1,10 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,8 +14,8 @@ import (
 )
 
 // themeReloadInterval is how often the theme watcher polls the theme
-// directories for changes. A poll is cheap (a handful of stat calls) and
-// avoids pulling in a filesystem-notification dependency.
+// directories for changes. A poll is cheap (hashes a handful of small files)
+// and avoids pulling in a filesystem-notification dependency.
 const themeReloadInterval = 2 * time.Second
 
 // themeWatchMsg carries the signature of the theme files as of a poll. A
@@ -32,7 +33,9 @@ func themeWatchCmd() tea.Cmd {
 }
 
 // themeFilesSignature returns a cheap fingerprint of every theme file: its
-// path, modification time, and size. Any edit to a theme changes it.
+// path and a hash of its contents. Modification time and size are not enough:
+// on Windows two same-size writes in quick succession can share a timestamp,
+// so an edit would go unnoticed.
 func themeFilesSignature() string {
 	var b []byte
 	for _, dir := range styles.ThemeDirs() {
@@ -44,17 +47,16 @@ func themeFilesSignature() string {
 			if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 				continue
 			}
-			info, err := e.Info()
+			data, err := os.ReadFile(filepath.Join(dir, e.Name()))
 			if err != nil {
 				continue
 			}
+			sum := sha256.Sum256(data)
 			b = append(b, dir...)
 			b = append(b, '/')
 			b = append(b, e.Name()...)
 			b = append(b, '|')
-			b = append(b, info.ModTime().UTC().Format(time.RFC3339Nano)...)
-			b = append(b, '|')
-			b = append(b, []byte(strconv.FormatInt(info.Size(), 10))...)
+			b = append(b, hex.EncodeToString(sum[:])...)
 			b = append(b, '\n')
 		}
 	}

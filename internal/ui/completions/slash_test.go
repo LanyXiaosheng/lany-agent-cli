@@ -43,7 +43,7 @@ func TestSetSlashCompletionsGroupsCommandsBeforeSkills(t *testing.T) {
 
 	require.Equal(t, 1, c.list.Selected(), "the first selectable item skips the heading")
 	width, height := c.Size()
-	require.Equal(t, 68, width, "slash card width is fixed")
+	require.Equal(t, slashCardWidth, width, "slash card width is fixed")
 	require.Equal(t, 9, height, "6 content rows plus border and footer chrome")
 
 	rendered := ansi.Strip(c.Render())
