@@ -94,7 +94,9 @@ func TestRestoreFileContent(t *testing.T) {
 	require.NoError(t, err)
 	// Windows does not map Go's permission bits onto real ACLs, so the
 	// mode read back is not the one requested.
-	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	}
 
 	require.NoError(t, os.Chmod(path, 0o755))
 	require.NoError(t, restoreFileContent(path, "updated"))

@@ -100,6 +100,9 @@ func TestExtractBinaryZip(t *testing.T) {
 }
 
 func TestReplaceExecutableReplacesAtomically(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ReplaceExecutable refuses to run on Windows by design")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "lany-agent-cli")
