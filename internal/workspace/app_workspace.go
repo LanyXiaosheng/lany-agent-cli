@@ -497,15 +497,27 @@ func (w *AppWorkspace) SetProviderAPIKey(scope config.Scope, providerID string, 
 }
 
 func (w *AppWorkspace) SetConfigField(scope config.Scope, key string, value any) error {
-	return w.store.SetConfigField(scope, key, value)
+	if err := w.store.SetConfigField(scope, key, value); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) SetConfigFields(scope config.Scope, fields map[string]any) error {
-	return w.store.SetConfigFields(scope, fields)
+	if err := w.store.SetConfigFields(scope, fields); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) RemoveConfigField(scope config.Scope, key string) error {
-	return w.store.RemoveConfigField(scope, key)
+	if err := w.store.RemoveConfigField(scope, key); err != nil {
+		return err
+	}
+	w.app.SyncPermissionAllowlist()
+	return nil
 }
 
 func (w *AppWorkspace) ImportCopilot() (*oauth.Token, bool) {

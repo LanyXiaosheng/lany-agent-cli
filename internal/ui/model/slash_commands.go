@@ -157,6 +157,12 @@ var slashCommands = []slashCommand{
 		Run:          (*UI).runSlashUndo,
 	},
 	{
+		Name:        "permissions",
+		Aliases:     []string{"perms", "allowlist"},
+		Description: "查看并管理始终允许的工具与命令白名单",
+		Run:         (*UI).runSlashPermissions,
+	},
+	{
 		Name:         "fork",
 		Aliases:      []string{"branch"},
 		Description:  "从当前会话复制出一个新会话，原会话保持不变",
