@@ -474,6 +474,34 @@ func (c *controllerV1) handlePostWorkspaceSessions(w http.ResponseWriter, r *htt
 	jsonEncode(w, out)
 }
 
+// handlePostWorkspaceSessionsFork copies a session's transcript into a new
+// session.
+func (c *controllerV1) handlePostWorkspaceSessionsFork(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	var args proto.SessionForkRequest
+	if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
+		c.server.logError(r, "Failed to decode request", "error", err)
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	if args.SourceSessionID == "" {
+		jsonError(w, http.StatusBadRequest, "source_session_id is required")
+		return
+	}
+
+	sess, err := c.backend.ForkSession(r.Context(), id, args.SourceSessionID, args.Title)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	ws, _ := c.backend.GetWorkspace(id)
+	out := sessionToProto(sess)
+	out.IsBusy = isSessionBusy(ws, sess.ID)
+	out.AttachedClients = attachedClients(ws, sess.ID)
+	jsonEncode(w, out)
+}
+
 // handleGetWorkspaceSession returns a single session.
 func (c *controllerV1) handleGetWorkspaceSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

@@ -138,6 +138,13 @@ var slashCommands = []slashCommand{
 		ArgumentHint: "[md|json] [路径]",
 		Run:          (*UI).runSlashExport,
 	},
+	{
+		Name:         "fork",
+		Aliases:      []string{"branch"},
+		Description:  "从当前会话复制出一个新会话，原会话保持不变",
+		ArgumentHint: "[新会话标题]",
+		Run:          (*UI).runSlashFork,
+	},
 }
 
 // matches reports whether name is this command's name or one of its aliases.

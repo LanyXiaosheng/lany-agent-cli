@@ -53,6 +53,10 @@ func (w *AppWorkspace) CreateSession(ctx context.Context, title string) (session
 	return w.app.CreateSession(ctx, title)
 }
 
+func (w *AppWorkspace) ForkSession(ctx context.Context, sourceSessionID, title string) (session.Session, error) {
+	return w.app.ForkSession(ctx, sourceSessionID, title)
+}
+
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
 	return w.app.Sessions.Get(ctx, sessionID)
 }

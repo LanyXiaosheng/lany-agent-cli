@@ -141,6 +141,9 @@ type AgentModel struct {
 type Workspace interface {
 	// Sessions
 	CreateSession(ctx context.Context, title string) (session.Session, error)
+	// ForkSession copies the transcript and file history of sourceSessionID
+	// into a new session, leaving the source untouched.
+	ForkSession(ctx context.Context, sourceSessionID, title string) (session.Session, error)
 	GetSession(ctx context.Context, sessionID string) (session.Session, error)
 	ListSessions(ctx context.Context) ([]session.Session, error)
 	// SearchSessions searches visible session titles and message content,

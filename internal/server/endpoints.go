@@ -209,6 +209,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspaceSessions),
 
+		apigen.Post("/v1/workspaces/{id}/sessions/fork").
+			Summary("Fork session").
+			Description("Copies a session's transcript and file history into a new session.").
+			Tags("sessions").
+			PathParam("id", "Workspace ID").
+			Accepts(proto.SessionForkRequest{}).
+			Responds(proto.Session{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceSessionsFork),
+
 		apigen.Get("/v1/workspaces/{id}/sessions/{sid}").
 			Summary("Get session").
 			Tags("sessions").

@@ -116,6 +116,13 @@ type SessionSummarizeRequest struct {
 	Instructions string `json:"instructions,omitempty"`
 }
 
+// SessionForkRequest represents a request to branch a session into a new
+// one. An empty title lets the server derive one from the source title.
+type SessionForkRequest struct {
+	SourceSessionID string `json:"source_session_id"`
+	Title           string `json:"title,omitempty"`
+}
+
 // SummarizePreview is a staged checkpoint the user has not yet accepted or
 // discarded. The server returns it from a preview request, and the client
 // sends it back unchanged to accept it.
