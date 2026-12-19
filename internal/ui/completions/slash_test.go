@@ -82,6 +82,28 @@ func TestSlashCompletionsFilterDropsEmptySections(t *testing.T) {
 	require.False(t, c.HasItems())
 }
 
+// Filtering down to no matches and then back to a matching query must show
+// the matching rows again instead of an empty card.
+func TestSlashCompletionsRefilterAfterEmptyShowsRows(t *testing.T) {
+	t.Parallel()
+
+	c := newSlashTestCompletions()
+	commands, skills := slashTestValues()
+	c.SetSlashCompletions(commands, skills)
+
+	c.Filter("zzzzzz")
+	require.Empty(t, c.filtered)
+	require.NotContains(t, ansi.Strip(c.Render()), "Alpha")
+
+	c.Filter("clear")
+	require.NotEmpty(t, c.filtered)
+	require.Contains(t, ansi.Strip(c.Render()), "Alpha", "the matched row must render, not just the header")
+
+	c.Filter("zzzzzz")
+	c.Filter("foo")
+	require.Contains(t, ansi.Strip(c.Render()), "Gamma")
+}
+
 func TestSlashCompletionNavigationSkipsHeadings(t *testing.T) {
 	t.Parallel()
 
