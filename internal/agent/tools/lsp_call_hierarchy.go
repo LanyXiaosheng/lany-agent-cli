@@ -24,7 +24,7 @@ var callHierarchyDescription string
 
 func NewCallHierarchyTool(lspManager *lsp.Manager, workingDir string) fantasy.AgentTool {
 	root := fsext.NewRoot(workingDir)
-	return fantasy.NewAgentTool(
+	return fantasy.NewParallelAgentTool(
 		CallHierarchyToolName,
 		callHierarchyDescription,
 		func(ctx context.Context, params CallHierarchyParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {

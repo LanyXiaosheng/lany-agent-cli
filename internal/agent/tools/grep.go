@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,14 +67,20 @@ var (
 )
 
 type GrepParams struct {
-	Pattern     string `json:"pattern" description:"The regex pattern to search for in file contents"`
-	Path        string `json:"path,omitempty" description:"The directory to search in. Defaults to the current working directory."`
-	Include     string `json:"include,omitempty" description:"File pattern to include in the search (e.g. \"*.js\", \"*.{ts,tsx}\")"`
-	LiteralText bool   `json:"literal_text,omitempty" description:"If true, the pattern will be treated as literal text with special regex characters escaped. Default is false."`
+	Pattern         string `json:"pattern" description:"The regex pattern to search for in file contents"`
+	Path            string `json:"path,omitempty" description:"The directory to search in. Defaults to the current working directory."`
+	Include         string `json:"include,omitempty" description:"File pattern to include in the search (e.g. \"*.js\", \"*.{ts,tsx}\")"`
+	LiteralText     bool   `json:"literal_text,omitempty" description:"If true, the pattern will be treated as literal text with special regex characters escaped. Default is false."`
+	Context         int    `json:"context,omitempty" description:"Number of lines of context to show before and after each match (like grep -C). Default is 0, except that a few matches automatically get context."`
+	Before          int    `json:"before,omitempty" description:"Number of lines of context to show before each match (like grep -B)."`
+	After           int    `json:"after,omitempty" description:"Number of lines of context to show after each match (like grep -A)."`
+	NamesOnly       bool   `json:"names_only,omitempty" description:"If true, only return the paths of files with matches, without line content or line numbers."`
+	TotalMaxMatches int    `json:"total_max_matches,omitempty" description:"Maximum number of matches to return in total. Defaults to 100; larger values return more matches."`
 }
 
 type grepMatch struct {
 	path     string
+	readPath string
 	modTime  time.Time
 	lineNum  int
 	charNum  int
@@ -88,6 +95,19 @@ type GrepResponseMetadata struct {
 const (
 	GrepToolName        = "grep"
 	maxGrepContentWidth = 500
+	// defaultGrepLimit is the number of matches returned when the caller
+	// does not pass total_max_matches.
+	defaultGrepLimit = 100
+	// maxGrepTotalMatches caps total_max_matches so one call cannot return
+	// an unbounded response.
+	maxGrepTotalMatches = 1000
+	// maxGrepContextLines caps explicit context requests.
+	maxGrepContextLines = 500
+	// Auto-context sizes, mirroring gemini-cli: a single match gets a wide
+	// window so the caller rarely needs a follow-up read, while a handful of
+	// matches get a narrower one.
+	autoContextSingleMatch = 50
+	autoContextMultiMatch  = 15
 )
 
 //go:embed grep.md.tpl
@@ -104,7 +124,7 @@ type grepDescriptionData struct {
 
 func grepDescription() string {
 	return renderTemplate(grepDescriptionTpl, grepDescriptionData{
-		MaxResults: 100,
+		MaxResults: defaultGrepLimit,
 	})
 }
 
@@ -122,7 +142,7 @@ func escapeRegexPattern(pattern string) string {
 
 func NewGrepTool(permissions permission.Service, workingDir string, config config.ToolGrep) fantasy.AgentTool {
 	root := fsext.NewRoot(workingDir)
-	return fantasy.NewAgentTool(
+	return fantasy.NewParallelAgentTool(
 		GrepToolName,
 		grepDescription(),
 		func(ctx context.Context, params GrepParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
@@ -156,42 +176,66 @@ func NewGrepTool(permissions permission.Service, workingDir string, config confi
 				}
 			}
 
+			limit := params.TotalMaxMatches
+			if limit <= 0 {
+				limit = defaultGrepLimit
+			}
+			if limit > maxGrepTotalMatches {
+				limit = maxGrepTotalMatches
+			}
+
 			searchCtx, cancel := context.WithTimeout(ctx, config.GetTimeout())
 			defer cancel()
 
-			matches, truncated, err := searchFiles(searchCtx, searchPattern, realPath, params.Include, 100)
+			matches, truncated, err := searchFiles(searchCtx, searchPattern, realPath, params.Include, limit)
 			if err != nil {
 				return fantasy.NewTextErrorResponse(fmt.Sprintf("error searching files: %v", err)), nil
 			}
 			searched := fsext.Root{Lexical: searchPath, Physical: realPath}
 			for i := range matches {
+				// Keep the physical path for reading context lines; the
+				// displayed path is rebased back onto the lexical root.
+				matches[i].readPath = matches[i].path
 				matches[i].path = searched.Rebase(matches[i].path)
 			}
 
-			var output strings.Builder
-			if len(matches) == 0 {
-				output.WriteString("No files found")
-			} else {
-				fmt.Fprintf(&output, "Found %d matches\n", len(matches))
+			groups := groupGrepMatches(matches)
+			before, after := grepContextLines(params, len(matches))
 
-				currentFile := ""
-				for _, match := range matches {
-					if currentFile != match.path {
-						if currentFile != "" {
-							output.WriteString("\n")
-						}
-						currentFile = match.path
-						fmt.Fprintf(&output, "%s:\n", filepath.ToSlash(match.path))
+			var output strings.Builder
+			switch {
+			case len(matches) == 0:
+				output.WriteString("No files found")
+			case params.NamesOnly:
+				fmt.Fprintf(&output, "Found %d files\n", len(groups))
+				for _, group := range groups {
+					fmt.Fprintf(&output, "%s\n", filepath.ToSlash(group.path))
+				}
+				if truncated {
+					output.WriteString("\n(Results are truncated. Consider using a more specific path or pattern.)")
+				}
+			default:
+				fmt.Fprintf(&output, "Found %d matches\n", len(matches))
+				for i, group := range groups {
+					if i > 0 {
+						output.WriteString("\n")
 					}
-					if match.lineNum > 0 {
-						lineText := truncateGrepLine(match.lineText)
-						if match.charNum > 0 {
-							fmt.Fprintf(&output, "  Line %d, Char %d: %s\n", match.lineNum, match.charNum, lineText)
-						} else {
-							fmt.Fprintf(&output, "  Line %d: %s\n", match.lineNum, lineText)
+					fmt.Fprintf(&output, "%s:\n", filepath.ToSlash(group.path))
+					for _, line := range grepDisplayLines(group, before, after) {
+						if line.lineNum <= 0 {
+							fmt.Fprintf(&output, "  %s\n", group.path)
+							continue
 						}
-					} else {
-						fmt.Fprintf(&output, "  %s\n", match.path)
+						lineText := truncateGrepLine(line.text)
+						if !line.isMatch {
+							fmt.Fprintf(&output, "  Line %d- %s\n", line.lineNum, lineText)
+							continue
+						}
+						if line.charNum > 0 {
+							fmt.Fprintf(&output, "  Line %d, Char %d: %s\n", line.lineNum, line.charNum, lineText)
+						} else {
+							fmt.Fprintf(&output, "  Line %d: %s\n", line.lineNum, lineText)
+						}
 					}
 				}
 
@@ -211,13 +255,199 @@ func NewGrepTool(permissions permission.Service, workingDir string, config confi
 	)
 }
 
+// grepContextLines resolves the context window for a result set. Explicit
+// before/after/context values always win. With no explicit request, one to
+// three matches get automatic context so the caller can often skip a
+// follow-up read.
+func grepContextLines(params GrepParams, matchCount int) (before, after int) {
+	clamp := func(n int) int {
+		if n < 0 {
+			return 0
+		}
+		return min(n, maxGrepContextLines)
+	}
+	before = clamp(params.Before)
+	after = clamp(params.After)
+	if c := clamp(params.Context); c > 0 {
+		if before == 0 {
+			before = c
+		}
+		if after == 0 {
+			after = c
+		}
+	}
+	if before > 0 || after > 0 || params.NamesOnly {
+		return before, after
+	}
+	if matchCount >= 1 && matchCount <= 3 {
+		c := autoContextMultiMatch
+		if matchCount == 1 {
+			c = autoContextSingleMatch
+		}
+		return c, c
+	}
+	return 0, 0
+}
+
+// grepFileGroup collects the matches of one file in result order.
+type grepFileGroup struct {
+	path    string
+	matches []grepMatch
+}
+
+func groupGrepMatches(matches []grepMatch) []grepFileGroup {
+	groups := make([]grepFileGroup, 0)
+	index := make(map[string]int)
+	for _, match := range matches {
+		i, ok := index[match.path]
+		if !ok {
+			i = len(groups)
+			index[match.path] = i
+			groups = append(groups, grepFileGroup{path: match.path})
+		}
+		groups[i].matches = append(groups[i].matches, match)
+	}
+	return groups
+}
+
+// grepDisplayLine is one rendered line: either a match or a context line.
+type grepDisplayLine struct {
+	lineNum int
+	charNum int
+	text    string
+	isMatch bool
+}
+
+// grepDisplayLines expands a file group's matches into ordered display lines,
+// merging overlapping context windows and deduplicating shared lines. If the
+// file cannot be read, it falls back to the match lines alone.
+func grepDisplayLines(group grepFileGroup, before, after int) []grepDisplayLine {
+	matchOnly := func() []grepDisplayLine {
+		lines := make([]grepDisplayLine, 0, len(group.matches))
+		for _, m := range group.matches {
+			lines = append(lines, grepDisplayLine{
+				lineNum: m.lineNum,
+				charNum: m.charNum,
+				text:    m.lineText,
+				isMatch: true,
+			})
+		}
+		return lines
+	}
+	if before <= 0 && after <= 0 {
+		return matchOnly()
+	}
+
+	matches := slices.Clone(group.matches)
+	slices.SortFunc(matches, func(a, b grepMatch) int {
+		return cmp.Compare(a.lineNum, b.lineNum)
+	})
+
+	maxLine := 0
+	for _, m := range matches {
+		if m.lineNum > 0 {
+			maxLine = max(maxLine, m.lineNum+after)
+		}
+	}
+	readPath := matches[0].readPath
+	if readPath == "" {
+		readPath = group.path
+	}
+	fileLines, err := readGrepFileLines(readPath, maxLine)
+	if err != nil {
+		return matchOnly()
+	}
+
+	matchByLine := make(map[int]grepMatch, len(matches))
+	for _, m := range matches {
+		if m.lineNum > 0 {
+			matchByLine[m.lineNum] = m
+		}
+	}
+
+	type lineRange struct{ start, end int }
+	var ranges []lineRange
+	for _, m := range matches {
+		if m.lineNum <= 0 || len(fileLines) == 0 {
+			continue
+		}
+		start := max(1, m.lineNum-before)
+		end := min(len(fileLines), m.lineNum+after)
+		if end < start {
+			continue
+		}
+		if n := len(ranges); n > 0 && start <= ranges[n-1].end+1 {
+			if end > ranges[n-1].end {
+				ranges[n-1].end = end
+			}
+			continue
+		}
+		ranges = append(ranges, lineRange{start: start, end: end})
+	}
+
+	lines := make([]grepDisplayLine, 0, len(ranges)*2)
+	for _, r := range ranges {
+		for ln := r.start; ln <= r.end; ln++ {
+			if m, ok := matchByLine[ln]; ok {
+				lines = append(lines, grepDisplayLine{
+					lineNum: ln,
+					charNum: m.charNum,
+					text:    strings.TrimRight(fileLines[ln-1], " \t"),
+					isMatch: true,
+				})
+				continue
+			}
+			lines = append(lines, grepDisplayLine{
+				lineNum: ln,
+				text:    strings.TrimRight(fileLines[ln-1], " \t"),
+				isMatch: false,
+			})
+		}
+	}
+	if len(lines) == 0 {
+		return matchOnly()
+	}
+	return lines
+}
+
+// readGrepFileLines reads at most maxLine lines from path. Only the window
+// around matches is needed, so large files are not loaded whole.
+func readGrepFileLines(path string, maxLine int) ([]string, error) {
+	if maxLine <= 0 {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	lines := make([]string, 0, min(maxLine, 256))
+	reader := bufio.NewReader(f)
+	for len(lines) < maxLine {
+		line, readErr := reader.ReadString('\n')
+		if len(line) > 0 {
+			line = strings.TrimSuffix(line, "\n")
+			line = strings.TrimSuffix(line, "\r")
+			lines = append(lines, line)
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return nil, readErr
+		}
+	}
+	return lines, nil
+}
+
 func searchFiles(ctx context.Context, pattern, rootPath, include string, limit int) ([]grepMatch, bool, error) {
 	matches, truncated, err := searchWithRipgrep(ctx, pattern, rootPath, include, limit)
 	if err == nil {
 		return matches, truncated, nil
 	}
 
-	matches, err = searchFilesWithRegex(pattern, rootPath, include)
+	matches, err = searchFilesWithRegexLimit(pattern, rootPath, include, limit+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -300,6 +530,14 @@ type ripgrepMatch struct {
 }
 
 func searchFilesWithRegex(pattern, rootPath, include string) ([]grepMatch, error) {
+	return searchFilesWithRegexLimit(pattern, rootPath, include, 200)
+}
+
+// searchFilesWithRegexLimit is searchFilesWithRegex with an explicit match cap.
+func searchFilesWithRegexLimit(pattern, rootPath, include string, maxMatches int) ([]grepMatch, error) {
+	if maxMatches <= 0 {
+		maxMatches = 200
+	}
 	matches := []grepMatch{}
 
 	// Use cached regex compilation
@@ -367,7 +605,7 @@ func searchFilesWithRegex(pattern, rootPath, include string) ([]grepMatch, error
 				charNum:  lm.charNum,
 				lineText: lm.lineText,
 			})
-			if len(matches) >= 200 {
+			if len(matches) >= maxMatches {
 				return filepath.SkipAll
 			}
 		}

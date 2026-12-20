@@ -64,8 +64,12 @@ type Client struct {
 	diagCounts DiagnosticCounts
 	diagTotal  int
 
-	// Files are currently opened by the LSP
-	openFiles *csync.Map[string, *OpenFileInfo]
+	// Files are currently opened by the LSP. openFilesMu serializes
+	// check-then-act sequences on the map and version bumps on OpenFileInfo
+	// entries, which can run concurrently now that read-only tools are
+	// dispatched in parallel.
+	openFiles   *csync.Map[string, *OpenFileInfo]
+	openFilesMu sync.Mutex
 
 	// Server state
 	serverState atomic.Value
@@ -248,10 +252,12 @@ func (c *Client) registerHandlers() {
 
 // Restart closes the current LSP client and creates a new one with the same configuration.
 func (c *Client) Restart() error {
+	c.openFilesMu.Lock()
 	var openFiles []string
 	for uri := range c.openFiles.Seq2() {
 		openFiles = append(openFiles, string(uri))
 	}
+	c.openFilesMu.Unlock()
 
 	// Cancel the old long-lived context and create a fresh one so that
 	// reinitialization is not affected by any prior cancellation.
@@ -269,9 +275,11 @@ func (c *Client) Restart() error {
 
 	// None of the files are open in the new server instance, even if
 	// closing some of them failed above.
+	c.openFilesMu.Lock()
 	for uri := range c.openFiles.Seq2() {
 		c.openFiles.Del(uri)
 	}
+	c.openFilesMu.Unlock()
 
 	// Diagnostics from the old server instance are stale. The new server
 	// republishes them for the files reopened below.
@@ -472,6 +480,9 @@ func (c *Client) EnsureFileOpen(ctx context.Context, filepath string) (bool, err
 
 	uri := string(protocol.URIFromPath(filepath))
 
+	c.openFilesMu.Lock()
+	defer c.openFilesMu.Unlock()
+
 	if _, exists := c.openFiles.Get(uri); exists {
 		return false, nil // Already open
 	}
@@ -507,6 +518,9 @@ func (c *Client) NotifyChange(ctx context.Context, filepath string) error {
 		return fmt.Errorf("error reading file: %w", err)
 	}
 
+	c.openFilesMu.Lock()
+	defer c.openFilesMu.Unlock()
+
 	fileInfo, isOpen := c.openFiles.Get(uri)
 	if !isOpen {
 		return fmt.Errorf("cannot notify change for unopened file: %s", filepath)
@@ -530,12 +544,16 @@ func (c *Client) NotifyChange(ctx context.Context, filepath string) error {
 // IsFileOpen checks if a file is currently open.
 func (c *Client) IsFileOpen(filepath string) bool {
 	uri := string(protocol.URIFromPath(filepath))
+	c.openFilesMu.Lock()
+	defer c.openFilesMu.Unlock()
 	_, exists := c.openFiles.Get(uri)
 	return exists
 }
 
 // CloseAllFiles closes all currently open files.
 func (c *Client) CloseAllFiles(ctx context.Context) {
+	c.openFilesMu.Lock()
+	defer c.openFilesMu.Unlock()
 	for uri := range c.openFiles.Seq2() {
 		if c.debug {
 			slog.Debug("Closing file", "file", uri)
@@ -680,6 +698,8 @@ func (c *Client) RefreshOpenFiles(ctx context.Context) {
 	if c == nil {
 		return
 	}
+	c.openFilesMu.Lock()
+	defer c.openFilesMu.Unlock()
 	for uri, info := range c.openFiles.Seq2() {
 		path, err := protocol.DocumentURI(uri).Path()
 		if err != nil {

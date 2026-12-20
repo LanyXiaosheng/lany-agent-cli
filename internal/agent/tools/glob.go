@@ -53,7 +53,7 @@ type GlobResponseMetadata struct {
 
 func NewGlobTool(permissions permission.Service, workingDir string, cfg config.ToolGlob) fantasy.AgentTool {
 	root := fsext.NewRoot(workingDir)
-	return fantasy.NewAgentTool(
+	return fantasy.NewParallelAgentTool(
 		GlobToolName,
 		globDescription(),
 		func(ctx context.Context, params GlobParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
