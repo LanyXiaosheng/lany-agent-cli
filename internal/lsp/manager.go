@@ -47,6 +47,13 @@ type Manager struct {
 	callback      func(name string, client *Client)
 	now           func() time.Time
 	lookPath      func(string) (string, error)
+	// startMu serializes client creation and publication in startServer so
+	// concurrent Start calls cannot spin up two clients for one server.
+	startMu sync.Mutex
+	// starting holds a channel per server that is initializing. Callers that
+	// find a client in StateStarting wait on it instead of returning while
+	// the server is not usable yet.
+	starting map[string]chan struct{}
 }
 
 // NewManager creates a new LSP manager service.
@@ -85,6 +92,7 @@ func NewManager(cfg *config.ConfigStore) *Manager {
 		callback:      func(string, *Client) {}, // default no-op callback
 		now:           time.Now,
 		lookPath:      exec.LookPath,
+		starting:      make(map[string]chan struct{}),
 	}
 }
 
@@ -193,7 +201,7 @@ func (s *Manager) startServer(name, filepath string, server *powernapconfig.Serv
 
 	if client, ok := s.clients.Get(name); ok {
 		switch client.GetServerState() {
-		case StateReady, StateStarting, StateDisabled:
+		case StateReady, StateDisabled:
 			s.callback(name, client)
 			// already done, return
 			return
@@ -211,10 +219,30 @@ func (s *Manager) startServer(name, filepath string, server *powernapconfig.Serv
 		return
 	}
 
+	// Serialize client creation and publication so concurrent Start calls
+	// cannot spin up two clients for the same server. Initialize below runs
+	// unlocked so a second caller sees StateStarting and returns instead of
+	// waiting for startup to finish.
+	s.startMu.Lock()
+	if s.starting == nil {
+		s.starting = make(map[string]chan struct{})
+	}
 	// Check again in case another goroutine started it in the meantime.
 	if client, ok := s.clients.Get(name); ok {
 		switch client.GetServerState() {
-		case StateReady, StateStarting, StateDisabled:
+		case StateReady, StateDisabled:
+			s.startMu.Unlock()
+			s.callback(name, client)
+			return
+		case StateStarting:
+			// Another Start is initializing this server. Wait for it to
+			// finish instead of handing the caller a client that cannot
+			// answer requests yet.
+			done := s.starting[name]
+			s.startMu.Unlock()
+			if done != nil {
+				<-done
+			}
 			s.callback(name, client)
 			return
 		}
@@ -228,6 +256,7 @@ func (s *Manager) startServer(name, filepath string, server *powernapconfig.Serv
 		s.cfg.Config().Options.DebugLSP,
 	)
 	if err != nil {
+		s.startMu.Unlock()
 		slog.Error("Failed to create LSP client", "name", name, "error", err)
 		// Usually the command is missing. Retrying that is cheap, so a
 		// server installed mid-session is picked up soon.
@@ -239,6 +268,7 @@ func (s *Manager) startServer(name, filepath string, server *powernapconfig.Serv
 	if existing, ok := s.clients.Get(name); ok {
 		switch existing.GetServerState() {
 		case StateReady, StateStarting, StateDisabled:
+			s.startMu.Unlock()
 			client.Shutdown()
 			s.callback(name, existing)
 			return
@@ -249,18 +279,19 @@ func (s *Manager) startServer(name, filepath string, server *powernapconfig.Serv
 			existing.Shutdown()
 		}
 	}
+	client.serverState.Store(StateStarting)
+	done := make(chan struct{})
+	s.starting[name] = done
 	s.clients.Set(name, client)
+	s.startMu.Unlock()
+
 	defer func() {
+		s.startMu.Lock()
+		delete(s.starting, name)
+		s.startMu.Unlock()
+		close(done)
 		s.callback(name, client)
 	}()
-
-	switch client.GetServerState() {
-	case StateReady, StateStarting, StateDisabled:
-		// already done, return
-		return
-	}
-
-	client.serverState.Store(StateStarting)
 
 	// Use an independent context for initialization so that the LSP server
 	// startup is not tied to the caller's request context. The caller's

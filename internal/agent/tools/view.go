@@ -107,7 +107,7 @@ func NewViewTool(
 	skillsRoots ...string,
 ) fantasy.AgentTool {
 	root := fsext.NewRoot(workingDir)
-	return fantasy.NewAgentTool(
+	return fantasy.NewParallelAgentTool(
 		ViewToolName,
 		viewDescription(),
 		func(ctx context.Context, params ViewParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {

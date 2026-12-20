@@ -1,1 +1,1 @@
-Manage a structured task list for multi-step work; each task has pending/in_progress/completed state. Keep exactly one task in_progress at a time. Skip for simple or single-step tasks.
+Track progress on multi-step work with a structured todo list. Each todo has content (imperative form), status (pending, in_progress, or completed), and active_form (present continuous, e.g. "Running tests"). Keep exactly one todo in_progress at a time, mark items completed as soon as they are done, and keep the list scoped to the current task. Skip this tool for simple or single-step tasks.

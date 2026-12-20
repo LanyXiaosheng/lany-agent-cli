@@ -33,7 +33,7 @@ type DefinitionResponseMetadata struct {
 
 func NewDefinitionTool(lspManager *lsp.Manager, workingDir string) fantasy.AgentTool {
 	root := fsext.NewRoot(workingDir)
-	return fantasy.NewAgentTool(
+	return fantasy.NewParallelAgentTool(
 		DefinitionToolName,
 		definitionDescription,
 		func(ctx context.Context, params DefinitionParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
